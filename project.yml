@@ -13,7 +13,7 @@ settings:
     CODE_SIGN_STYLE: Automatic
     SWIFT_VERSION: "5.0"
     MARKETING_VERSION: "0.2.0"
-    CURRENT_PROJECT_VERSION: "1"
+    CURRENT_PROJECT_VERSION: "2"
     ENABLE_USER_SCRIPT_SANDBOXING: YES
     DEAD_CODE_STRIPPING: YES
 packages:
@@ -36,7 +36,7 @@ targets:
         PRODUCT_NAME: LTSPhone
         PRODUCT_BUNDLE_IDENTIFIER: com.lacavatech.softphone
         TARGETED_DEVICE_FAMILY: "1"
-        ASSETCATALOG_COMPILER_APPICON_NAME: ""
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
     info:
       path: Apps/iOS/Info.plist
       properties:
@@ -73,7 +73,7 @@ targets:
         PRODUCT_MODULE_NAME: LTSPhoneMac
         PRODUCT_BUNDLE_IDENTIFIER: com.lacavatech.softphone.mac
         ENABLE_HARDENED_RUNTIME: YES
-        ASSETCATALOG_COMPILER_APPICON_NAME: ""
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
     info:
       path: Apps/macOS/Info.plist
       properties:
