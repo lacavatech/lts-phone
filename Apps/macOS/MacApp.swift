@@ -1,0 +1,151 @@
+import SwiftUI
+import SoftphoneCore
+import SoftphoneKit
+
+final class MacAppDelegate: NSObject, NSApplicationDelegate {
+    @MainActor static var model: MacPhoneModel!
+
+    /// Quit from the menu: unregister, so the gateway stops sending calls here at once.
+    func applicationWillTerminate(_ notification: Notification) {
+        MainActor.assumeIsolated { Self.model?.engine.shutdown() }
+    }
+
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        MainActor.assumeIsolated { _ = Self.shared }
+    }
+
+    /// Link form of an enrollment code: ltsphone://enroll?url=…&token=…
+    func application(_ application: NSApplication, open urls: [URL]) {
+        MainActor.assumeIsolated {
+            guard let url = urls.first(where: { $0.scheme == EnrollmentCode.urlScheme }) else { return }
+            Task { await Self.shared.enroll(link: url) }
+        }
+    }
+
+    func application(_ application: NSApplication, didRegisterForRemoteNotificationsWithDeviceToken deviceToken: Data) {
+        MainActor.assumeIsolated { Self.shared.didRegisterForMessageNotifications(token: deviceToken) }
+    }
+
+    func application(_ application: NSApplication, didFailToRegisterForRemoteNotificationsWithError error: Error) {}
+
+    @MainActor static var shared: MacPhoneModel {
+        if model == nil { model = MacPhoneModel() }
+        return model
+    }
+}
+
+@main
+struct MacSoftphoneApp: App {
+    @NSApplicationDelegateAdaptor(MacAppDelegate.self) private var appDelegate
+
+    var body: some Scene {
+        MenuBarExtra {
+            MenuContent(model: MacAppDelegate.shared)
+        } label: {
+            MenuBarIcon(model: MacAppDelegate.shared)
+        }
+        .menuBarExtraStyle(.window)
+    }
+}
+
+struct MenuBarIcon: View {
+    @ObservedObject var model: MacPhoneModel
+    var body: some View {
+        let accounts = model.store.accounts
+        let allReady = !accounts.isEmpty && accounts.allSatisfy { model.status(of: $0) == .registered }
+        let symbol = model.calls.isEmpty ? (allReady ? "phone.fill" : "phone.badge.waveform") : "phone.connection.fill"
+        let unread = model.messaging.totalUnread
+        // The menu bar draws a single image, so the unread count is drawn into it.
+        Image(nsImage: Self.render(symbol: symbol, count: unread))
+            .accessibilityLabel((allReady ? "LTS Phone, ready" : "LTS Phone, not connected")
+                                + (unread > 0 ? ", \(unread) unread messages" : ""))
+    }
+
+    @MainActor static func render(symbol: String, count: Int) -> NSImage {
+        let content = HStack(spacing: 3) {
+            Image(systemName: symbol).font(.system(size: 14, weight: .medium))
+            if count > 0 { Text(count > 99 ? "99+" : "\(count)").font(.system(size: 12, weight: .semibold)).monospacedDigit() }
+        }
+        .foregroundStyle(.black)
+        .padding(.vertical, 1)
+        let renderer = ImageRenderer(content: content)
+        renderer.scale = NSScreen.main?.backingScaleFactor ?? 2
+        let image = renderer.nsImage ?? NSImage(systemSymbolName: symbol, accessibilityDescription: nil) ?? NSImage()
+        image.isTemplate = true // follows the menu bar's light or dark appearance
+        return image
+    }
+}
+
+struct MenuContent: View {
+    @ObservedObject var model: MacPhoneModel
+    @State private var page: Page = .dialer
+    @State private var code = ""
+
+    enum Page { case dialer, messages, accounts, add }
+
+    var body: some View {
+        content
+            // Opening the menu is the Mac's "foreground": ask the server about revoked accounts (rate-limited).
+            .onAppear { Task { await model.checkAccounts() } }
+    }
+
+    private var content: some View {
+        VStack(spacing: 0) {
+            Picker("", selection: $page) {
+                Text("Keypad").tag(Page.dialer)
+                Text(model.messaging.totalUnread > 0 ? "Messages (\(model.messaging.totalUnread))" : "Messages").tag(Page.messages)
+                Text("Accounts").tag(Page.accounts)
+            }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+            .padding([.horizontal, .top])
+            .opacity(page == .add ? 0 : 1)
+
+            if let notice = model.notice {
+                HStack(alignment: .top) {
+                    Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+                    Text(notice).font(.callout).fixedSize(horizontal: false, vertical: true)
+                    Spacer()
+                    Button { model.notice = nil } label: { Image(systemName: "xmark") }.buttonStyle(.plain)
+                }
+                .padding(10)
+                .background(RoundedRectangle(cornerRadius: 8).fill(.orange.opacity(0.12)))
+                .padding([.horizontal, .top])
+            }
+
+            Group {
+                switch page {
+                case .dialer:
+                    if model.calls.isEmpty {
+                        DialerView(model: model)
+                    } else {
+                        Button("Show Call") { model.showPanel() }.padding(40)
+                    }
+                case .messages:
+                    VStack(spacing: 0) {
+                        InboxList(model: model, messaging: model.messaging) { model.showMessages($0) }
+                            .frame(height: 300)
+                        Button("Open Messages") { model.showMessages() }.padding(8)
+                    }
+                    .task { await model.refreshMessages() }
+                case .accounts:
+                    AccountsView(model: model) { code = ""; page = .add }.frame(height: 300)
+                case .add:
+                    AddAccountForm(model: model, onDone: { page = .accounts }, code: code).padding()
+                }
+            }
+            .frame(width: 340)
+
+            Divider()
+            HStack {
+                Toggle("Open at Login", isOn: Binding(get: { model.launchesAtLogin }, set: { model.launchesAtLogin = $0 }))
+                    .toggleStyle(.checkbox)
+                Spacer()
+                Button("About") { model.showAbout() }
+                Button("Quit") { NSApp.terminate(nil) }
+            }
+            .padding(10)
+            .font(.callout)
+        }
+    }
+}

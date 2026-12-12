@@ -1,0 +1,11 @@
+Vendor/
+build/
+DerivedData/
+*.xcodeproj/xcuserdata/
+*.xcworkspace/xcuserdata/
+.DS_Store
+.idea/
+LTSPhone.xcodeproj/
+.build/
+.swiftpm/
+Package.resolved
