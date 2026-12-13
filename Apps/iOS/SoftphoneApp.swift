@@ -79,7 +79,6 @@ struct RootView: View {
     @ObservedObject var model: IOSPhoneModel
     @State private var tab = 0
     @State private var addingAccount = false
-    @State private var settingsAccount: SoftphoneAccount?
     @State private var linkCode: String?
     @State private var messagePath: [ConversationKey] = []
     @State private var composing = false
@@ -87,8 +86,18 @@ struct RootView: View {
     var body: some View {
         ZStack {
             TabView(selection: $tab) {
-                NavigationStack { DialerView(model: model).navigationTitle("Keypad") }
-                    .tabItem { Label("Keypad", systemImage: "circle.grid.3x3.fill") }.tag(0)
+                NavigationStack {
+                    DialerView(model: model).navigationTitle("Keypad")
+                        .toolbar {
+                            ToolbarItem(placement: .topBarLeading) {
+                                NavigationLink {
+                                    AccountsScreen(model: model) { addingAccount = true }
+                                } label: { Image(systemName: "person.2.circle") }
+                                .accessibilityLabel("Accounts")
+                            }
+                        }
+                }
+                .tabItem { Label("Keypad", systemImage: "circle.grid.3x3.fill") }.tag(0)
                 NavigationStack { RecentsList(model: model, history: model.history).navigationTitle("Recents") }
                     .tabItem { Label("Recents", systemImage: "clock.fill") }
                     .badge(model.history.unseenMissed)
@@ -120,21 +129,10 @@ struct RootView: View {
                 .badge(model.voicemail.totalUnheard)
                 .tag(3)
                 NavigationStack {
-                    AccountsView(model: model, addAccount: { addingAccount = true },
-                                 openSettings: { settingsAccount = $0 })
-                        .navigationTitle("Accounts")
-                        .navigationDestination(item: $settingsAccount) { account in
-                            CallSettingsView(model: model, service: model.callSettings, account: account)
-                                .navigationTitle(account.label)
-                        }
-                        .toolbar {
-                            ToolbarItem(placement: .topBarLeading) {
-                                NavigationLink { AboutView().navigationTitle("About") } label: { Image(systemName: "info.circle") }
-                                    .accessibilityLabel("About LTS Phone")
-                            }
-                        }
+                    DirectoryView(model: model, directory: model.directory, contacts: model.deviceContacts)
+                        .navigationTitle("Contacts")
                 }
-                .tabItem { Label("Accounts", systemImage: "person.2.fill") }.tag(1)
+                .tabItem { Label("Contacts", systemImage: "person.crop.circle.fill") }.tag(5)
             }
             if let call = model.calls.first(where: { $0.state == .active || $0.state == .dialing || $0.state == .remoteRinging })
                 ?? model.calls.first {
@@ -179,7 +177,7 @@ struct RootView: View {
         guard let link = Self.pendingLink else { return }
         Self.pendingLink = nil
         linkCode = link
-        tab = 1
+        tab = 0
         addingAccount = true
     }
 }
@@ -227,5 +225,27 @@ struct AddAccountSheet: View {
             scanning = false
             scanning = true
         }
+    }
+}
+
+/// Accounts, with each one's call settings, reached from the Keypad.
+struct AccountsScreen: View {
+    @ObservedObject var model: IOSPhoneModel
+    let addAccount: () -> Void
+    @State private var settingsAccount: SoftphoneAccount?
+
+    var body: some View {
+        AccountsView(model: model, addAccount: addAccount, openSettings: { settingsAccount = $0 })
+            .navigationTitle("Accounts")
+            .navigationDestination(item: $settingsAccount) { account in
+                CallSettingsView(model: model, service: model.callSettings, account: account)
+                    .navigationTitle(account.label)
+            }
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    NavigationLink { AboutView().navigationTitle("About") } label: { Image(systemName: "info.circle") }
+                        .accessibilityLabel("About LTS Phone")
+                }
+            }
     }
 }

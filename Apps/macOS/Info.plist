@@ -37,6 +37,8 @@
 	<string>public.app-category.business</string>
 	<key>LSUIElement</key>
 	<true/>
+	<key>NSContactsUsageDescription</key>
+	<string>LTS Phone shows your contacts in its directory so you can call them. They stay on this Mac.</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>LTS Phone uses the microphone for calls.</string>
 </dict>

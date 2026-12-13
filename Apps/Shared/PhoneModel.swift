@@ -20,6 +20,8 @@ class PhoneModel: NSObject, ObservableObject, SIPEngineDelegate {
     let voicemail: VoicemailService
     let history: CallHistoryService
     let callSettings: CallSettingsService
+    let directory: DirectoryService
+    let deviceContacts = DeviceContacts()
     /// The conversation on screen, so its notifications don't show as banners.
     @Published var visibleThread: ConversationKey?
     /// Set when a message notification is opened; the screens show that conversation.
@@ -41,6 +43,7 @@ class PhoneModel: NSObject, ObservableObject, SIPEngineDelegate {
         voicemail = VoicemailService(accounts: accounts)
         history = CallHistoryService(accounts: accounts)
         callSettings = CallSettingsService(accounts: accounts)
+        directory = DirectoryService(accounts: accounts)
         super.init()
         engine.delegate = self
         accounts.onAccountsChanged = { [weak self] in

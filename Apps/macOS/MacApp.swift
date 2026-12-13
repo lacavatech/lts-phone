@@ -82,7 +82,7 @@ struct MenuContent: View {
     @State private var code = ""
     @State private var settingsAccount: SoftphoneAccount?
 
-    enum Page { case dialer, recents, messages, voicemail, accounts, add, callSettings }
+    enum Page { case dialer, recents, contacts, messages, voicemail, accounts, add, callSettings }
 
     var body: some View {
         content
@@ -92,16 +92,16 @@ struct MenuContent: View {
 
     private var content: some View {
         VStack(spacing: 0) {
-            Picker("", selection: $page) {
-                Text("Keypad").tag(Page.dialer)
-                Text(model.history.unseenMissed > 0 ? "Recents (\(model.history.unseenMissed))" : "Recents").tag(Page.recents)
-                Text(model.messaging.totalUnread > 0 ? "Messages (\(model.messaging.totalUnread))" : "Messages").tag(Page.messages)
-                Text(model.voicemail.totalUnheard > 0 ? "Voicemail (\(model.voicemail.totalUnheard))" : "Voicemail").tag(Page.voicemail)
-                Text("Accounts").tag(Page.accounts)
+            HStack(spacing: 0) {
+                TabButton(title: "Keypad", icon: "circle.grid.3x3.fill", page: .dialer, selection: $page)
+                TabButton(title: "Recents", icon: "clock.fill", page: .recents, selection: $page, badge: model.history.unseenMissed)
+                TabButton(title: "Contacts", icon: "person.crop.circle.fill", page: .contacts, selection: $page)
+                TabButton(title: "Messages", icon: "message.fill", page: .messages, selection: $page, badge: model.messaging.totalUnread)
+                TabButton(title: "Voicemail", icon: "recordingtape", page: .voicemail, selection: $page, badge: model.voicemail.totalUnheard)
+                TabButton(title: "Accounts", icon: "person.2.fill", page: .accounts, selection: $page)
             }
-            .pickerStyle(.segmented)
-            .labelsHidden()
-            .padding([.horizontal, .top])
+            .padding(.horizontal, 8)
+            .padding(.top, 10)
             .opacity(page == .add || page == .callSettings ? 0 : 1)
 
             if let notice = model.notice {
@@ -133,6 +133,8 @@ struct MenuContent: View {
                     .task { await model.refreshMessages() }
                 case .recents:
                     RecentsList(model: model, history: model.history).frame(height: 340)
+                case .contacts:
+                    DirectoryView(model: model, directory: model.directory, contacts: model.deviceContacts).frame(height: 400)
                 case .voicemail:
                     VoicemailList(model: model, voicemail: model.voicemail).frame(height: 340)
                 case .accounts:
@@ -165,5 +167,42 @@ struct MenuContent: View {
             .padding(10)
             .font(.callout)
         }
+    }
+}
+
+/// One icon tab in the menu bar panel, like the iPhone's tab bar: icon, small title, red count badge.
+private struct TabButton: View {
+    let title: String
+    let icon: String
+    let page: MenuContent.Page
+    @Binding var selection: MenuContent.Page
+    var badge = 0
+
+    var body: some View {
+        Button { selection = page } label: {
+            VStack(spacing: 3) {
+                Image(systemName: icon)
+                    .font(.system(size: 17))
+                    .frame(height: 22)
+                    .overlay(alignment: .topTrailing) {
+                        if badge > 0 {
+                            Text(badge > 99 ? "99+" : "\(badge)")
+                                .font(.system(size: 9, weight: .bold)).foregroundStyle(.white)
+                                .padding(.horizontal, 4).frame(minWidth: 15, minHeight: 15)
+                                .background(Capsule().fill(.red))
+                                .offset(x: 10, y: -6)
+                        }
+                    }
+                Text(title).font(.system(size: 10))
+            }
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 4)
+            .foregroundStyle(selection == page ? Color.accentColor : .secondary)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .help(badge > 0 ? "\(title) (\(badge))" : title)
+        .accessibilityLabel(badge > 0 ? "\(title), \(badge) new" : title)
+        .accessibilityAddTraits(selection == page ? .isSelected : [])
     }
 }
