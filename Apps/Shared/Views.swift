@@ -75,6 +75,9 @@ struct DialerView: View {
                                        description: Text("Add an account with the code from your administrator."))
             } else {
                 AccountPicker(model: model, selection: $accountID)
+                if let accountID, model.callSettings.doNotDisturb(accountID: accountID) {
+                    Label("Do Not Disturb is on", systemImage: "moon.fill").font(.caption).foregroundStyle(.purple)
+                }
                 TextField("Number", text: $number)
                     .font(.largeTitle.monospacedDigit())
                     .multilineTextAlignment(.center)
@@ -137,6 +140,7 @@ struct RegistrationBadge: View {
 struct AccountsView: View {
     @ObservedObject var model: PhoneModel
     let addAccount: () -> Void
+    let openSettings: (SoftphoneAccount) -> Void
     @State private var renaming: SoftphoneAccount?
     @State private var newLabel = ""
     @State private var confirmingSignOut: SoftphoneAccount?
@@ -144,13 +148,25 @@ struct AccountsView: View {
     var body: some View {
         List {
             ForEach(model.store.accounts) { account in
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(account.label).font(.headline)
-                    Text("\(account.displayName) · \(account.extension)@\(account.domain)")
-                        .font(.caption).foregroundStyle(.secondary).lineLimit(1)
-                    RegistrationBadge(status: model.status(of: account)).font(.caption).labelStyle(.titleAndIcon)
+                Button { openSettings(account) } label: {
+                    HStack {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(account.label).font(.headline)
+                            Text("\(account.displayName) · \(account.extension)@\(account.domain)")
+                                .font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                            RegistrationBadge(status: model.status(of: account)).font(.caption).labelStyle(.titleAndIcon)
+                            CallSettingsSummary(settings: model.callSettings.settings[account.id])
+                                .font(.caption).labelStyle(.titleAndIcon)
+                        }
+                        Spacer()
+                        Image(systemName: "chevron.right").font(.caption).foregroundStyle(.tertiary)
+                    }
+                    .contentShape(Rectangle())
                 }
+                .buttonStyle(.plain)
+                .accessibilityHint("Opens Do Not Disturb and call forwarding")
                 .contextMenu {
+                    Button("Call Settings…") { openSettings(account) }
                     Button("Rename…") { newLabel = account.label; renaming = account }
                     Button("Sign Out…", role: .destructive) { confirmingSignOut = account }
                 }

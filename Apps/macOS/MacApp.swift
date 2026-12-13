@@ -80,8 +80,9 @@ struct MenuContent: View {
     @ObservedObject var model: MacPhoneModel
     @State private var page: Page = .dialer
     @State private var code = ""
+    @State private var settingsAccount: SoftphoneAccount?
 
-    enum Page { case dialer, recents, messages, voicemail, accounts, add }
+    enum Page { case dialer, recents, messages, voicemail, accounts, add, callSettings }
 
     var body: some View {
         content
@@ -101,7 +102,7 @@ struct MenuContent: View {
             .pickerStyle(.segmented)
             .labelsHidden()
             .padding([.horizontal, .top])
-            .opacity(page == .add ? 0 : 1)
+            .opacity(page == .add || page == .callSettings ? 0 : 1)
 
             if let notice = model.notice {
                 HStack(alignment: .top) {
@@ -135,7 +136,18 @@ struct MenuContent: View {
                 case .voicemail:
                     VoicemailList(model: model, voicemail: model.voicemail).frame(height: 340)
                 case .accounts:
-                    AccountsView(model: model) { code = ""; page = .add }.frame(height: 300)
+                    AccountsView(model: model, addAccount: { code = ""; page = .add },
+                                 openSettings: { settingsAccount = $0; page = .callSettings }).frame(height: 300)
+                case .callSettings:
+                    if let account = settingsAccount {
+                        VStack(alignment: .leading, spacing: 0) {
+                            Button { page = .accounts } label: { Label("Accounts", systemImage: "chevron.left") }
+                                .buttonStyle(.borderless).padding([.horizontal, .top])
+                            Text(account.label).font(.headline).padding(.horizontal)
+                            CallSettingsView(model: model, service: model.callSettings, account: account)
+                        }
+                        .frame(height: 400)
+                    }
                 case .add:
                     AddAccountForm(model: model, onDone: { page = .accounts }, code: code).padding()
                 }

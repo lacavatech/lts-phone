@@ -79,6 +79,7 @@ struct RootView: View {
     @ObservedObject var model: IOSPhoneModel
     @State private var tab = 0
     @State private var addingAccount = false
+    @State private var settingsAccount: SoftphoneAccount?
     @State private var linkCode: String?
     @State private var messagePath: [ConversationKey] = []
     @State private var composing = false
@@ -119,7 +120,13 @@ struct RootView: View {
                 .badge(model.voicemail.totalUnheard)
                 .tag(3)
                 NavigationStack {
-                    AccountsView(model: model) { addingAccount = true }.navigationTitle("Accounts")
+                    AccountsView(model: model, addAccount: { addingAccount = true },
+                                 openSettings: { settingsAccount = $0 })
+                        .navigationTitle("Accounts")
+                        .navigationDestination(item: $settingsAccount) { account in
+                            CallSettingsView(model: model, service: model.callSettings, account: account)
+                                .navigationTitle(account.label)
+                        }
                         .toolbar {
                             ToolbarItem(placement: .topBarLeading) {
                                 NavigationLink { AboutView().navigationTitle("About") } label: { Image(systemName: "info.circle") }

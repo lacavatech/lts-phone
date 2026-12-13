@@ -19,6 +19,7 @@ class PhoneModel: NSObject, ObservableObject, SIPEngineDelegate {
     let messaging: MessagingService
     let voicemail: VoicemailService
     let history: CallHistoryService
+    let callSettings: CallSettingsService
     /// The conversation on screen, so its notifications don't show as banners.
     @Published var visibleThread: ConversationKey?
     /// Set when a message notification is opened; the screens show that conversation.
@@ -39,6 +40,7 @@ class PhoneModel: NSObject, ObservableObject, SIPEngineDelegate {
         messaging = MessagingService(accounts: accounts)
         voicemail = VoicemailService(accounts: accounts)
         history = CallHistoryService(accounts: accounts)
+        callSettings = CallSettingsService(accounts: accounts)
         super.init()
         engine.delegate = self
         accounts.onAccountsChanged = { [weak self] in
@@ -53,6 +55,7 @@ class PhoneModel: NSObject, ObservableObject, SIPEngineDelegate {
         messaging.objectWillChange.sink { [weak self] _ in self?.objectWillChange.send() }.store(in: &cancellables)
         voicemail.objectWillChange.sink { [weak self] _ in self?.objectWillChange.send() }.store(in: &cancellables)
         history.objectWillChange.sink { [weak self] _ in self?.objectWillChange.send() }.store(in: &cancellables)
+        callSettings.objectWillChange.sink { [weak self] _ in self?.objectWillChange.send() }.store(in: &cancellables)
         history.$unseenMissed.dropFirst().sink { [weak self] _ in
             DispatchQueue.main.async { self?.updateBadge() }
         }.store(in: &cancellables)
@@ -127,6 +130,7 @@ class PhoneModel: NSObject, ObservableObject, SIPEngineDelegate {
             await self.messaging.refreshInbox()
             await self.voicemail.refresh()
             await self.history.refresh()
+            await self.callSettings.refresh()
             self.updateBadge()
         }
     }
@@ -138,6 +142,7 @@ class PhoneModel: NSObject, ObservableObject, SIPEngineDelegate {
         await messaging.refreshInbox()
         await voicemail.refresh()
         await history.refresh()
+        await callSettings.refresh()
         updateBadge()
         let status = await UNUserNotificationCenter.current().notificationSettings().authorizationStatus
         notificationsAllowed = status != .denied
