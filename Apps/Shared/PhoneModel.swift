@@ -18,6 +18,7 @@ class PhoneModel: NSObject, ObservableObject, SIPEngineDelegate {
     let engine: SIPEngine
     let messaging: MessagingService
     let voicemail: VoicemailService
+    let history: CallHistoryService
     /// The conversation on screen, so its notifications don't show as banners.
     @Published var visibleThread: ConversationKey?
     /// Set when a message notification is opened; the screens show that conversation.
@@ -37,6 +38,7 @@ class PhoneModel: NSObject, ObservableObject, SIPEngineDelegate {
         engine = SIPEngine(configuration: engineConfiguration)
         messaging = MessagingService(accounts: accounts)
         voicemail = VoicemailService(accounts: accounts)
+        history = CallHistoryService(accounts: accounts)
         super.init()
         engine.delegate = self
         accounts.onAccountsChanged = { [weak self] in
@@ -50,6 +52,10 @@ class PhoneModel: NSObject, ObservableObject, SIPEngineDelegate {
         engine.objectWillChange.sink { [weak self] _ in self?.objectWillChange.send() }.store(in: &cancellables)
         messaging.objectWillChange.sink { [weak self] _ in self?.objectWillChange.send() }.store(in: &cancellables)
         voicemail.objectWillChange.sink { [weak self] _ in self?.objectWillChange.send() }.store(in: &cancellables)
+        history.objectWillChange.sink { [weak self] _ in self?.objectWillChange.send() }.store(in: &cancellables)
+        history.$unseenMissed.dropFirst().sink { [weak self] _ in
+            DispatchQueue.main.async { self?.updateBadge() }
+        }.store(in: &cancellables)
         voicemail.$entries.dropFirst().sink { [weak self] _ in
             DispatchQueue.main.async { self?.updateBadge() }
         }.store(in: &cancellables)
@@ -120,6 +126,7 @@ class PhoneModel: NSObject, ObservableObject, SIPEngineDelegate {
             await self.messaging.loadNumbers()
             await self.messaging.refreshInbox()
             await self.voicemail.refresh()
+            await self.history.refresh()
             self.updateBadge()
         }
     }
@@ -130,6 +137,7 @@ class PhoneModel: NSObject, ObservableObject, SIPEngineDelegate {
     func refreshMessages() async {
         await messaging.refreshInbox()
         await voicemail.refresh()
+        await history.refresh()
         updateBadge()
         let status = await UNUserNotificationCenter.current().notificationSettings().authorizationStatus
         notificationsAllowed = status != .denied
@@ -147,7 +155,7 @@ class PhoneModel: NSObject, ObservableObject, SIPEngineDelegate {
     }
 
     /// Unread texts plus unheard voicemail, on the app icon (iPhone) or menu bar (Mac).
-    var totalBadge: Int { messaging.totalUnread + voicemail.totalUnheard }
+    var totalBadge: Int { messaging.totalUnread + voicemail.totalUnheard + history.unseenMissed }
 
     func updateBadge() {
         UNUserNotificationCenter.current().setBadgeCount(totalBadge)

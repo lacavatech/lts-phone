@@ -88,6 +88,10 @@ struct RootView: View {
             TabView(selection: $tab) {
                 NavigationStack { DialerView(model: model).navigationTitle("Keypad") }
                     .tabItem { Label("Keypad", systemImage: "circle.grid.3x3.fill") }.tag(0)
+                NavigationStack { RecentsList(model: model, history: model.history).navigationTitle("Recents") }
+                    .tabItem { Label("Recents", systemImage: "clock.fill") }
+                    .badge(model.history.unseenMissed)
+                    .tag(4)
                 NavigationStack(path: $messagePath) {
                     InboxList(model: model, messaging: model.messaging) { messagePath = [$0] }
                         .navigationTitle("Messages")

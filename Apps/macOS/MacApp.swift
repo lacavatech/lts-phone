@@ -81,7 +81,7 @@ struct MenuContent: View {
     @State private var page: Page = .dialer
     @State private var code = ""
 
-    enum Page { case dialer, messages, voicemail, accounts, add }
+    enum Page { case dialer, recents, messages, voicemail, accounts, add }
 
     var body: some View {
         content
@@ -93,6 +93,7 @@ struct MenuContent: View {
         VStack(spacing: 0) {
             Picker("", selection: $page) {
                 Text("Keypad").tag(Page.dialer)
+                Text(model.history.unseenMissed > 0 ? "Recents (\(model.history.unseenMissed))" : "Recents").tag(Page.recents)
                 Text(model.messaging.totalUnread > 0 ? "Messages (\(model.messaging.totalUnread))" : "Messages").tag(Page.messages)
                 Text(model.voicemail.totalUnheard > 0 ? "Voicemail (\(model.voicemail.totalUnheard))" : "Voicemail").tag(Page.voicemail)
                 Text("Accounts").tag(Page.accounts)
@@ -129,6 +130,8 @@ struct MenuContent: View {
                         Button("Open Messages") { model.showMessages() }.padding(8)
                     }
                     .task { await model.refreshMessages() }
+                case .recents:
+                    RecentsList(model: model, history: model.history).frame(height: 340)
                 case .voicemail:
                     VoicemailList(model: model, voicemail: model.voicemail).frame(height: 340)
                 case .accounts:
@@ -137,7 +140,7 @@ struct MenuContent: View {
                     AddAccountForm(model: model, onDone: { page = .accounts }, code: code).padding()
                 }
             }
-            .frame(width: 340)
+            .frame(width: 420)
 
             Divider()
             HStack {
