@@ -67,6 +67,8 @@ final class Ringtones: ObservableObject {
         self.defaults = defaults
         selectedID = defaults.string(forKey: Self.selectionKey) ?? Self.defaultID
         volume = min(1, max(0.1, defaults.object(forKey: Self.volumeKey) as? Double ?? 1))
+        // Builds 11 and 12 saved custom sounds with a header Linphone can't read: rewrite it (idempotent).
+        if FileManager.default.fileExists(atPath: Self.customURL.path) { try? Self.canonicalWAV(at: Self.customURL) }
         rebuildChoices()
         // Earlier builds saved the .mkv names; they're .wav now.
         if selectedID.hasSuffix(".mkv") { selectedID = (selectedID as NSString).deletingPathExtension + ".wav" }
@@ -225,11 +227,43 @@ final class Ringtones: ObservableObject {
                 if status == .endOfStream || status == .error { break }
             }
         } // output closes here
+        try canonicalWAV(at: temporary)
         if FileManager.default.fileExists(atPath: destination.path) {
             _ = try FileManager.default.replaceItemAt(destination, withItemAt: temporary)
         } else {
             try FileManager.default.moveItem(at: temporary, to: destination)
         }
+    }
+}
+
+extension Ringtones {
+    /// Core Audio writes a JUNK chunk (and FLLR padding) before "fmt ", which Linphone's WAV reader
+    /// can't parse: it plays silence. Rewrite the file as RIFF, "fmt ", "data" only.
+    nonisolated static func canonicalWAV(at url: URL) throws {
+        let file = try Data(contentsOf: url)
+        func u32(_ at: Int) -> Int {
+            Int(file[at]) | Int(file[at + 1]) << 8 | Int(file[at + 2]) << 16 | Int(file[at + 3]) << 24
+        }
+        guard file.count >= 12, file.prefix(4) == Data("RIFF".utf8), file[8..<12] == Data("WAVE".utf8) else {
+            throw CocoaError(.fileReadCorruptFile)
+        }
+        var fmt: Data?, samples: Data?
+        var at = 12
+        while at + 8 <= file.count {
+            let id = String(decoding: file[at..<at + 4], as: UTF8.self)
+            let size = u32(at + 4)
+            let body = at + 8
+            let end = min(file.count, body + size)
+            if id == "fmt " { fmt = file[body..<end] }
+            if id == "data" { samples = file[body..<end] }
+            at = body + size + (size & 1)
+        }
+        guard let fmt, let samples, fmt.count >= 16 else { throw CocoaError(.fileReadCorruptFile) }
+        func le(_ value: Int) -> Data { withUnsafeBytes(of: UInt32(value).littleEndian) { Data($0) } }
+        var out = Data("RIFF".utf8) + le(4 + 8 + 16 + 8 + samples.count) + Data("WAVE".utf8)
+        out += Data("fmt ".utf8) + le(16) + fmt.prefix(16)
+        out += Data("data".utf8) + le(samples.count) + samples
+        try out.write(to: url, options: .atomic)
     }
 }
 
