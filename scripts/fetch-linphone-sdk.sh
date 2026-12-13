@@ -7,9 +7,10 @@
 # Usage: scripts/fetch-linphone-sdk.sh            (idempotent; rerun after changing VERSION)
 set -euo pipefail
 VERSION=5.5.47
+REVISION=2   # bump when the merge below changes, so existing Vendor/ copies are rebuilt
 root=$(cd "$(dirname "$0")/.." && pwd)
 out="$root/Vendor/LinphoneSDK"
-if [[ -f $out/.version && $(cat "$out/.version") == "$VERSION" ]]; then echo "LinphoneSDK $VERSION already present"; exit 0; fi
+if [[ -f $out/.version && $(cat "$out/.version") == "$VERSION-r$REVISION" ]]; then echo "LinphoneSDK $VERSION already present"; exit 0; fi
 
 base=https://download.linphone.org/releases
 url_for() { if [[ $1 == ios ]]; then echo "$base/ios/spm/linphone-sdk-swift-ios-$VERSION"; else echo "$base/macos/sdk/spm/linphone-sdk-swift-macos-$VERSION"; fi; }
@@ -86,6 +87,12 @@ done
   echo "    ]"
   echo ")"
 } > "$out.new/Package.swift"
-echo "$VERSION" > "$out.new/.version"
+# The macOS mediastreamer2 slice carries an Intel-only WebRTC echo-canceller plugin. It never loads on Apple
+# Silicon, and App Store Connect rejects it (ITMS-90238: it does not satisfy its designated requirement).
+# Without it, Linphone uses its built-in echo canceller, as it already did on every Apple Silicon Mac.
+rm -f "$out.new"/Frameworks/mediastreamer2.xcframework/macos-*/mediastreamer2.framework/Versions/A/Libraries/libmswebrtc.so
+rmdir "$out.new"/Frameworks/mediastreamer2.xcframework/macos-*/mediastreamer2.framework/Versions/A/Libraries 2>/dev/null || true
+rm -f "$out.new"/Frameworks/mediastreamer2.xcframework/macos-*/mediastreamer2.framework/Libraries 2>/dev/null || true
+echo "$VERSION-r$REVISION" > "$out.new/.version"
 rm -rf "$out"; mv "$out.new" "$out"
 echo "LinphoneSDK $VERSION ready at $out ($(du -sh "$out" | cut -f1))"
