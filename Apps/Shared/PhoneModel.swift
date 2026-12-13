@@ -17,10 +17,13 @@ class PhoneModel: NSObject, ObservableObject, SIPEngineDelegate {
     let accounts: AccountService
     let engine: SIPEngine
     let messaging: MessagingService
+    let voicemail: VoicemailService
     /// The conversation on screen, so its notifications don't show as banners.
     @Published var visibleThread: ConversationKey?
     /// Set when a message notification is opened; the screens show that conversation.
     @Published var requestedThread: ConversationKey?
+    /// Set when a voicemail notification is opened: the voicemail entry ID to show.
+    @Published var requestedVoicemail: String?
     /// A one-line message for the user (revocation, errors).
     @Published var notice: String?
 
@@ -33,6 +36,7 @@ class PhoneModel: NSObject, ObservableObject, SIPEngineDelegate {
         accounts = AccountService(store: store, secrets: secrets, platform: platform, deviceName: deviceName)
         engine = SIPEngine(configuration: engineConfiguration)
         messaging = MessagingService(accounts: accounts)
+        voicemail = VoicemailService(accounts: accounts)
         super.init()
         engine.delegate = self
         accounts.onAccountsChanged = { [weak self] in
@@ -45,6 +49,10 @@ class PhoneModel: NSObject, ObservableObject, SIPEngineDelegate {
         store.objectWillChange.sink { [weak self] _ in self?.objectWillChange.send() }.store(in: &cancellables)
         engine.objectWillChange.sink { [weak self] _ in self?.objectWillChange.send() }.store(in: &cancellables)
         messaging.objectWillChange.sink { [weak self] _ in self?.objectWillChange.send() }.store(in: &cancellables)
+        voicemail.objectWillChange.sink { [weak self] _ in self?.objectWillChange.send() }.store(in: &cancellables)
+        voicemail.$entries.dropFirst().sink { [weak self] _ in
+            DispatchQueue.main.async { self?.updateBadge() }
+        }.store(in: &cancellables)
     }
 
     func startEngine() {
@@ -111,6 +119,7 @@ class PhoneModel: NSObject, ObservableObject, SIPEngineDelegate {
             await self.messaging.sendPushTokenToNewAccounts()
             await self.messaging.loadNumbers()
             await self.messaging.refreshInbox()
+            await self.voicemail.refresh()
             self.updateBadge()
         }
     }
@@ -120,6 +129,7 @@ class PhoneModel: NSObject, ObservableObject, SIPEngineDelegate {
 
     func refreshMessages() async {
         await messaging.refreshInbox()
+        await voicemail.refresh()
         updateBadge()
         let status = await UNUserNotificationCenter.current().notificationSettings().authorizationStatus
         notificationsAllowed = status != .denied
@@ -136,9 +146,11 @@ class PhoneModel: NSObject, ObservableObject, SIPEngineDelegate {
         #endif
     }
 
-    /// Unread count on the app icon (iPhone) or menu bar (Mac).
+    /// Unread texts plus unheard voicemail, on the app icon (iPhone) or menu bar (Mac).
+    var totalBadge: Int { messaging.totalUnread + voicemail.totalUnheard }
+
     func updateBadge() {
-        UNUserNotificationCenter.current().setBadgeCount(messaging.totalUnread)
+        UNUserNotificationCenter.current().setBadgeCount(totalBadge)
     }
 
     /// Asks once for permission to show message notifications, then registers with APNs.
@@ -171,6 +183,10 @@ class PhoneModel: NSObject, ObservableObject, SIPEngineDelegate {
 
     /// A message notification arrived while the app is open. Returns whether to show it.
     func messageNotificationArrived(_ userInfo: [AnyHashable: Any]) -> Bool {
+        if VoicemailService.voicemail(fromNotification: userInfo) != nil {
+            Task { await voicemail.refresh() }
+            return true
+        }
         guard let key = MessagingService.conversation(fromNotification: userInfo) else { return true }
         NotificationCenter.default.post(name: .softphoneMessageArrived, object: key)
         Task { await refreshMessages() }
@@ -180,12 +196,24 @@ class PhoneModel: NSObject, ObservableObject, SIPEngineDelegate {
 
     /// The user opened a message notification.
     func openMessageNotification(_ userInfo: [AnyHashable: Any]) {
+        if let (accountID, id) = VoicemailService.voicemail(fromNotification: userInfo) {
+            Task {
+                if voicemail.entry(accountID: accountID, voicemailID: id) == nil { await voicemail.refresh() }
+                requestedVoicemail = voicemail.entry(accountID: accountID, voicemailID: id)?.id ?? ""
+                showVoicemail()
+            }
+            return
+        }
         guard let key = MessagingService.conversation(fromNotification: userInfo) else { return }
         Task {
             if messaging.resolve(key) == nil { await refreshMessages() }
             requestedThread = messaging.resolve(key)
         }
     }
+
+    /// Brings the voicemail list on screen (the platforms show it their own way).
+    func showVoicemail() {}
+
 
     // MARK: Calls (overridden on iOS to go through CallKit)
 

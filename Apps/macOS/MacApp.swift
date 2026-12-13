@@ -54,11 +54,11 @@ struct MenuBarIcon: View {
         let accounts = model.store.accounts
         let allReady = !accounts.isEmpty && accounts.allSatisfy { model.status(of: $0) == .registered }
         let symbol = model.calls.isEmpty ? (allReady ? "phone.fill" : "phone.badge.waveform") : "phone.connection.fill"
-        let unread = model.messaging.totalUnread
+        let unread = model.totalBadge
         // The menu bar draws a single image, so the unread count is drawn into it.
         Image(nsImage: Self.render(symbol: symbol, count: unread))
             .accessibilityLabel((allReady ? "LTS Phone, ready" : "LTS Phone, not connected")
-                                + (unread > 0 ? ", \(unread) unread messages" : ""))
+                                + (unread > 0 ? ", \(unread) unread" : ""))
     }
 
     @MainActor static func render(symbol: String, count: Int) -> NSImage {
@@ -81,7 +81,7 @@ struct MenuContent: View {
     @State private var page: Page = .dialer
     @State private var code = ""
 
-    enum Page { case dialer, messages, accounts, add }
+    enum Page { case dialer, messages, voicemail, accounts, add }
 
     var body: some View {
         content
@@ -94,6 +94,7 @@ struct MenuContent: View {
             Picker("", selection: $page) {
                 Text("Keypad").tag(Page.dialer)
                 Text(model.messaging.totalUnread > 0 ? "Messages (\(model.messaging.totalUnread))" : "Messages").tag(Page.messages)
+                Text(model.voicemail.totalUnheard > 0 ? "Voicemail (\(model.voicemail.totalUnheard))" : "Voicemail").tag(Page.voicemail)
                 Text("Accounts").tag(Page.accounts)
             }
             .pickerStyle(.segmented)
@@ -128,6 +129,8 @@ struct MenuContent: View {
                         Button("Open Messages") { model.showMessages() }.padding(8)
                     }
                     .task { await model.refreshMessages() }
+                case .voicemail:
+                    VoicemailList(model: model, voicemail: model.voicemail).frame(height: 340)
                 case .accounts:
                     AccountsView(model: model) { code = ""; page = .add }.frame(height: 300)
                 case .add:

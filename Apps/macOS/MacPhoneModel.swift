@@ -162,6 +162,26 @@ final class MacPhoneModel: PhoneModel, UNUserNotificationCenterDelegate {
         aboutWindow?.makeKeyAndOrderFront(nil)
     }
 
+    // MARK: Voicemail window
+
+    private var voicemailWindow: NSWindow?
+
+    /// Opened from a voicemail notification (the menu bar panel cannot be opened programmatically).
+    override func showVoicemail() {
+        if voicemailWindow == nil {
+            let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 420, height: 520),
+                                  styleMask: [.titled, .closable, .resizable, .miniaturizable], backing: .buffered, defer: false)
+            window.contentViewController = NSHostingController(rootView: VoicemailList(model: self, voicemail: voicemail)
+                .frame(minWidth: 360, minHeight: 360))
+            window.title = "Voicemail"
+            window.isReleasedWhenClosed = false
+            window.center()
+            voicemailWindow = window
+        }
+        NSApp.activate()
+        voicemailWindow?.makeKeyAndOrderFront(nil)
+    }
+
     // MARK: Messages window
 
     /// Opens the Messages window, optionally at one conversation.

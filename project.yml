@@ -13,7 +13,7 @@ settings:
     CODE_SIGN_STYLE: Automatic
     SWIFT_VERSION: "5.0"
     MARKETING_VERSION: "0.2.0"
-    CURRENT_PROJECT_VERSION: "4"
+    CURRENT_PROJECT_VERSION: "5"
     ENABLE_USER_SCRIPT_SANDBOXING: YES
     DEAD_CODE_STRIPPING: YES
 packages:
@@ -44,6 +44,7 @@ targets:
         CFBundleDisplayName: LTS Phone
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        ITSAppUsesNonExemptEncryption: false   # TLS and SRTP only (answered in App Store Connect)
         LTSTeamID: $(DEVELOPMENT_TEAM)
         UIBackgroundModes: [voip, audio]
         NSMicrophoneUsageDescription: LTS Phone uses the microphone for calls.
@@ -81,6 +82,7 @@ targets:
         CFBundleDisplayName: LTS Phone
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        ITSAppUsesNonExemptEncryption: false   # TLS and SRTP only (answered in App Store Connect)
         LSUIElement: true
         LSApplicationCategoryType: public.app-category.business
         NSMicrophoneUsageDescription: LTS Phone uses the microphone for calls.

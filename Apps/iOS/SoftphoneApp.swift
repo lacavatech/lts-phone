@@ -109,6 +109,12 @@ struct RootView: View {
                 .badge(model.messaging.totalUnread)
                 .tag(2)
                 NavigationStack {
+                    VoicemailList(model: model, voicemail: model.voicemail).navigationTitle("Voicemail")
+                }
+                .tabItem { Label("Voicemail", systemImage: "recordingtape") }
+                .badge(model.voicemail.totalUnheard)
+                .tag(3)
+                NavigationStack {
                     AccountsView(model: model) { addingAccount = true }.navigationTitle("Accounts")
                         .toolbar {
                             ToolbarItem(placement: .topBarLeading) {
@@ -143,6 +149,9 @@ struct RootView: View {
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { composing = false } } }
             }
+        }
+        .onChange(of: model.requestedVoicemail) { _, id in
+            if id != nil { tab = 3 }
         }
         .onChange(of: model.requestedThread) { _, key in
             guard let key else { return }

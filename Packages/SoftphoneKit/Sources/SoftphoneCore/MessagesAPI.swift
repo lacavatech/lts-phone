@@ -167,7 +167,7 @@ extension APIClient {
 
     // MARK: Plumbing
 
-    private func get<T: Decodable>(_ server: URL, _ path: String, _ query: [URLQueryItem], token: String) async throws -> T {
+    func get<T: Decodable>(_ server: URL, _ path: String, _ query: [URLQueryItem], token: String) async throws -> T {
         var components = URLComponents(url: Self.endpoint(server, path), resolvingAgainstBaseURL: false)!
         components.queryItems = query
         let (data, status) = try await perform(request("GET", components.url!, token: token))
@@ -179,7 +179,7 @@ extension APIClient {
         }
     }
 
-    private func request(_ method: String, _ url: URL, token: String) -> URLRequest {
+    func request(_ method: String, _ url: URL, token: String) -> URLRequest {
         var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 20)
         request.httpMethod = method
         request.setValue("application/json", forHTTPHeaderField: "Accept")
@@ -187,7 +187,7 @@ extension APIClient {
         return request
     }
 
-    private func perform(_ request: URLRequest) async throws -> (Data, Int) {
+    func perform(_ request: URLRequest) async throws -> (Data, Int) {
         do {
             let (data, response) = try await session.data(for: request)
             guard let http = response as? HTTPURLResponse else { throw APIError.badResponse }
@@ -199,11 +199,11 @@ extension APIClient {
         }
     }
 
-    private func decodeJSON<T: Decodable>(_ type: T.Type, _ data: Data) throws -> T {
+    func decodeJSON<T: Decodable>(_ type: T.Type, _ data: Data) throws -> T {
         do { return try Self.decoder.decode(type, from: data) } catch { throw APIError.badResponse }
     }
 
-    private func serverMessage(_ data: Data) -> String? {
+    func serverMessage(_ data: Data) -> String? {
         (try? JSONSerialization.jsonObject(with: data) as? [String: Any])?["message"] as? String
     }
 }
