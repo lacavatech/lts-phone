@@ -127,6 +127,8 @@ public final class SIPEngine: ObservableObject {
         coreDelegate = stub
         try core.start()
         self.core = core
+        defaultRing = core.ring
+        if let ringtonePath { core.ring = ringtonePath }
 
         #if !os(iOS)
         let timer = Timer(timeInterval: 0.02, repeats: true) { [weak self] _ in
@@ -156,6 +158,40 @@ public final class SIPEngine: ObservableObject {
         core?.stop()
         if let coreDelegate { core?.removeDelegate(delegate: coreDelegate) }
         core = nil
+    }
+
+    // MARK: Ringtone (Mac; the iPhone rings through CallKit)
+
+    /// The sound for incoming calls: a WAV or MKV file. nil is the SDK's default. Applies to the next call.
+    public var ringtonePath: String? {
+        didSet { core?.ring = ringtonePath ?? defaultRing }
+    }
+
+    private var defaultRing: String?
+
+    /// Plays a ringtone once, through the same device calls ring on. Not while a call is ringing.
+    public func previewRingtone(_ path: String) {
+        guard let core, !calls.contains(where: { $0.state == .ringing }) else { return }
+        core.stopRinging()
+        try? core.playLocal(audiofile: path)
+    }
+
+    public func stopRingtonePreview() {
+        guard let core, !calls.contains(where: { $0.state == .ringing }) else { return }
+        core.stopRinging()
+    }
+
+    /// The ring sounds that ship with the Linphone SDK, by file name.
+    public static var bundledRingtones: [String: String] {
+        var found: [String: String] = [:]
+        for bundle in Bundle.allFrameworks where bundle.bundlePath.hasSuffix("linphone.framework") {
+            for ext in ["mkv", "wav"] {
+                for path in bundle.paths(forResourcesOfType: ext, inDirectory: nil) {
+                    found[(path as NSString).lastPathComponent] = path
+                }
+            }
+        }
+        return found
     }
 
     /// Linphone ships Mozilla's CA list inside linphone.framework.

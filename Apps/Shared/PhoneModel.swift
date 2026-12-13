@@ -143,6 +143,8 @@ class PhoneModel: NSObject, ObservableObject, SIPEngineDelegate {
     @Published var notificationsAllowed = true
 
     func refreshMessages() async {
+        // Which numbers each account can text from: the inbox, New Message and Contacts need them.
+        if messaging.numbers.isEmpty { await messaging.loadNumbers() }
         await messaging.refreshInbox()
         await voicemail.refresh()
         await history.refresh()
@@ -235,6 +237,18 @@ class PhoneModel: NSObject, ObservableObject, SIPEngineDelegate {
     /// Shows a conversation, new or existing (the iPhone switches tabs; the Mac opens its Messages window).
     func openConversation(_ key: ConversationKey) {
         requestedThread = key
+    }
+
+    /// Start or continue a text with a phone number, loading the texting numbers first if needed.
+    func message(_ number: String, preferring accountID: String?) async {
+        if textingConversation(to: number, preferring: accountID) == nil { await messaging.loadNumbers() }
+        if let key = textingConversation(to: number, preferring: accountID) {
+            openConversation(key)
+        } else {
+            notice = messaging.numbers.values.allSatisfy(\.isEmpty)
+                ? "None of your accounts has a texting number. Ask your administrator to add one."
+                : "Couldn't start a text: check your connection and try again."
+        }
     }
 
     /// Where a text to this number would go: the given account if it can text, else the last-used or

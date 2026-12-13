@@ -110,10 +110,10 @@ struct DirectoryView: View {
         }
     }
 
-    /// Texting needs a phone number (not an extension) and an account with a texting number.
+    /// Any phone number can be texted; which account and number it goes from is worked out on tap.
     private func messageAction(_ number: String, _ account: SoftphoneAccount) -> (() -> Void)? {
-        guard let key = model.textingConversation(to: number, preferring: account.id) else { return nil }
-        return { model.openConversation(key) }
+        guard PhoneFormat.e164(number) != nil else { return nil }
+        return { Task { await model.message(number, preferring: account.id) } }
     }
 
     private func call(_ number: String, _ account: SoftphoneAccount) {

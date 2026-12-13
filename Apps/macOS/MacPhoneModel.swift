@@ -13,6 +13,8 @@ final class MacPhoneModel: PhoneModel, UNUserNotificationCenterDelegate {
     private var panel: NSPanel?
     private var messagesWindow: NSWindow?
     private var checkTimer: Timer?
+    /// The ringtone setting; set before the engine starts so the first call rings with it.
+    private(set) lazy var ringtones = Ringtones(engine: engine)
     private var observers: [NSObjectProtocol] = []
 
     init() {
@@ -20,6 +22,7 @@ final class MacPhoneModel: PhoneModel, UNUserNotificationCenterDelegate {
         super.init(platform: .macos, deviceName: Host.current().localizedName, engineConfiguration: SIPEngineConfiguration(
             platform: .macos, userAgent: "LTSPhone-macOS", userAgentVersion: version,
             registrationExpiry: 3600, usesCallKit: false))
+        _ = ringtones
         startEngine()
         observeSleep()
         setUpNotifications()

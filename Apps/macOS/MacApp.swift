@@ -82,7 +82,7 @@ struct MenuContent: View {
     @State private var code = ""
     @State private var settingsAccount: SoftphoneAccount?
 
-    enum Page { case dialer, recents, contacts, messages, voicemail, accounts, add, callSettings }
+    enum Page { case dialer, recents, contacts, messages, voicemail, accounts, add, callSettings, settings }
 
     var body: some View {
         content
@@ -150,6 +150,8 @@ struct MenuContent: View {
                         }
                         .frame(height: 400)
                     }
+                case .settings:
+                    MacSettingsView(model: model, ringtones: model.ringtones).frame(height: 260)
                 case .add:
                     AddAccountForm(model: model, onDone: { page = .accounts }, code: code).padding()
                 }
@@ -158,8 +160,7 @@ struct MenuContent: View {
 
             Divider()
             HStack {
-                Toggle("Open at Login", isOn: Binding(get: { model.launchesAtLogin }, set: { model.launchesAtLogin = $0 }))
-                    .toggleStyle(.checkbox)
+                Button { page = .settings } label: { Label("Settings", systemImage: "gearshape") }
                 Spacer()
                 Button("About") { model.showAbout() }
                 Button("Quit") { NSApp.terminate(nil) }
