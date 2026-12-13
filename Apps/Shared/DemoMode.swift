@@ -80,7 +80,7 @@ final class DemoAPI: URLProtocol {
     private static var conversations: [[String: Any]] {
         func convo(_ remote: String, _ text: String, _ minutes: Double, unread: Int, out: Bool = false, media: Bool = false) -> [String: Any] {
             ["local": Demo.texting, "remote": remote, "message_group_uuid": NSNull(), "recipients": [remote], "unread": unread,
-             "last_message": ["id": UUID().uuidString, "direction": out ? "out" : "in", "text": text, "has_media": media,
+             "last_message": ["id": "demo-last-\(remote)", "direction": out ? "out" : "in", "text": text, "has_media": media,
                               "created_at": ago(minutes)]]
         }
         return [
@@ -94,7 +94,7 @@ final class DemoAPI: URLProtocol {
 
     private static var thread: [[String: Any]] {
         func message(_ text: String, out: Bool, _ minutes: Double) -> [String: Any] {
-            ["id": UUID().uuidString, "direction": out ? "out" : "in", "text": text, "status": out ? "delivered" : NSNull(),
+            ["id": "demo-msg-\(Int(minutes))", "direction": out ? "out" : "in", "text": text, "status": out ? "delivered" : NSNull(),
              "source": out ? Demo.texting : Demo.threadRemote, "created_at": ago(minutes), "media": []]
         }
         // Newest first.
@@ -109,7 +109,7 @@ final class DemoAPI: URLProtocol {
 
     private static var voicemails: [[String: Any]] {
         func vm(_ name: String, _ number: String, _ minutes: Double, _ seconds: Int, heard: Bool, _ text: String) -> [String: Any] {
-            ["id": UUID().uuidString, "caller_name": name, "caller_number": number, "received_at": ago(minutes),
+            ["id": "demo-vm-\(Int(minutes))", "caller_name": name, "caller_number": number, "received_at": ago(minutes),
              "duration": seconds, "heard": heard, "transcription": text]
         }
         return [
@@ -125,7 +125,7 @@ final class DemoAPI: URLProtocol {
     private static var calls: [[String: Any]] {
         func call(_ dir: String, _ result: String, _ name: String?, _ number: String, _ minutes: Double, _ seconds: Int,
                   via: [String: String]? = nil) -> [String: Any] {
-            ["id": UUID().uuidString, "direction": dir, "result": result, "name": name ?? NSNull(), "number": number,
+            ["id": "demo-call-\(Int(minutes))", "direction": dir, "result": result, "name": name ?? NSNull(), "number": number,
              "started_at": ago(minutes), "duration": seconds, "via": via ?? NSNull()]
         }
         return [

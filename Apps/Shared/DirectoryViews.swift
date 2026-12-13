@@ -73,7 +73,7 @@ struct DirectoryView: View {
                 let books = Set(book.contacts.map(\.phonebook)).count
                 Section("Phonebook") {
                     ForEach(phonebook) { contact in
-                        DirectoryRow(name: contact.name, detail: books > 1 ? "\(contact.number) · \(contact.phonebook)" : contact.number,
+                        DirectoryRow(name: contact.name, detail: books > 1 ? "\(PhoneFormat.display(contact.number)) · \(contact.phonebook)" : PhoneFormat.display(contact.number),
                                      lamp: nil, showsLamp: false, number: contact.number, call: { call($0, account) },
                                      message: messageAction(contact.number, account))
                     }
@@ -91,7 +91,7 @@ struct DirectoryView: View {
         Section {
             if contacts.canRead {
                 ForEach(contacts.entries.filter { matches($0.name, $0.number) }) { entry in
-                    DirectoryRow(name: entry.name, detail: entry.label.isEmpty ? entry.number : "\(entry.label) · \(entry.number)",
+                    DirectoryRow(name: entry.name, detail: entry.label.isEmpty ? PhoneFormat.display(entry.number) : "\(entry.label) · \(PhoneFormat.display(entry.number))",
                                  lamp: nil, showsLamp: false, number: entry.number, call: { call($0, account) },
                                  message: messageAction(entry.number, account))
                 }

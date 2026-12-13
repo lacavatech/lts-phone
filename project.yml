@@ -13,7 +13,7 @@ settings:
     CODE_SIGN_STYLE: Automatic
     SWIFT_VERSION: "5.0"
     MARKETING_VERSION: "1.0"
-    CURRENT_PROJECT_VERSION: "14"
+    CURRENT_PROJECT_VERSION: "15"
     ENABLE_USER_SCRIPT_SANDBOXING: YES
     DEAD_CODE_STRIPPING: YES
 packages:
@@ -35,7 +35,7 @@ targets:
       base:
         PRODUCT_NAME: LTSPhone
         PRODUCT_BUNDLE_IDENTIFIER: com.lacavatech.softphone
-        TARGETED_DEVICE_FAMILY: "1"
+        TARGETED_DEVICE_FAMILY: "1,2"   # iPhone and iPad
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD: NO   # the Mac has its own app
     info:
@@ -49,9 +49,10 @@ targets:
         UIBackgroundModes: [voip, audio]
         NSMicrophoneUsageDescription: LTS Phone uses the microphone for calls.
         NSCameraUsageDescription: LTS Phone uses the camera to scan the enrollment QR code from your administrator.
-        NSContactsUsageDescription: LTS Phone shows your contacts in its directory so you can call them. They stay on this iPhone.
+        NSContactsUsageDescription: LTS Phone shows your contacts in its directory so you can call them. They stay on this device.
         UILaunchScreen: {}
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
+        UISupportedInterfaceOrientations~ipad: [UIInterfaceOrientationPortrait, UIInterfaceOrientationPortraitUpsideDown, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
         CFBundleURLTypes:
           - CFBundleURLName: com.lacavatech.softphone.enroll
             CFBundleURLSchemes: [ltsphone]

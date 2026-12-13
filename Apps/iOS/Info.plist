@@ -38,7 +38,7 @@
 	<key>NSCameraUsageDescription</key>
 	<string>LTS Phone uses the camera to scan the enrollment QR code from your administrator.</string>
 	<key>NSContactsUsageDescription</key>
-	<string>LTS Phone shows your contacts in its directory so you can call them. They stay on this iPhone.</string>
+	<string>LTS Phone shows your contacts in its directory so you can call them. They stay on this device.</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>LTS Phone uses the microphone for calls.</string>
 	<key>UIBackgroundModes</key>
@@ -51,6 +51,13 @@
 	<key>UISupportedInterfaceOrientations</key>
 	<array>
 		<string>UIInterfaceOrientationPortrait</string>
+	</array>
+	<key>UISupportedInterfaceOrientations~ipad</key>
+	<array>
+		<string>UIInterfaceOrientationPortrait</string>
+		<string>UIInterfaceOrientationPortraitUpsideDown</string>
+		<string>UIInterfaceOrientationLandscapeLeft</string>
+		<string>UIInterfaceOrientationLandscapeRight</string>
 	</array>
 </dict>
 </plist>

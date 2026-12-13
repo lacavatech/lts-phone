@@ -81,7 +81,56 @@ struct RootView: View {
     @State private var addingAccount = false
     @State private var linkCode: String?
     @State private var messagePath: [ConversationKey] = []
+    /// iPad (regular width): the conversation shown beside the inbox.
+    @State private var selectedThread: ConversationKey?
+    @State private var messageColumns: NavigationSplitViewVisibility = .all
+    @Environment(\.horizontalSizeClass) private var sizeClass
     @State private var composing = false
+
+    /// Shows a conversation: beside the inbox on iPad, pushed on iPhone.
+    private func open(_ key: ConversationKey) {
+        if sizeClass == .regular { selectedThread = key } else { messagePath = [key] }
+    }
+
+    private var newMessageButton: some View {
+        Button { composing = true } label: { Image(systemName: "square.and.pencil") }
+            .accessibilityLabel("New message")
+            .disabled(model.store.accounts.isEmpty)
+    }
+
+    @ViewBuilder private var messagesTab: some View {
+        if sizeClass == .regular {
+            NavigationSplitView(columnVisibility: $messageColumns) {
+                InboxList(model: model, messaging: model.messaging) { selectedThread = $0 }
+                    .navigationTitle("Messages")
+                    .toolbar { ToolbarItem(placement: .primaryAction) { newMessageButton } }
+            } detail: {
+                if let key = selectedThread {
+                    NavigationStack {
+                        ThreadView(model: model, key: key)
+                            .id(key)
+                            .navigationBarTitleDisplayMode(.inline)
+                    }
+                } else {
+                    ContentUnavailableView("No Conversation Selected", systemImage: "message",
+                                           description: Text("Choose a conversation, or start a new one."))
+                }
+            }
+            .navigationSplitViewStyle(.balanced) // keep the inbox beside the conversation, in portrait too
+        } else {
+            NavigationStack(path: $messagePath) {
+                InboxList(model: model, messaging: model.messaging) { messagePath = [$0] }
+                    .navigationTitle("Messages")
+                    .toolbar { ToolbarItem(placement: .primaryAction) { newMessageButton } }
+                    .navigationDestination(for: ConversationKey.self) { key in
+                        ThreadView(model: model, key: key)
+                            .id(key)
+                            .navigationBarTitleDisplayMode(.inline)
+                            .toolbar(.hidden, for: .tabBar)
+                    }
+            }
+        }
+    }
 
     var body: some View {
         ZStack {
@@ -102,23 +151,7 @@ struct RootView: View {
                     .tabItem { Label("Recents", systemImage: "clock.fill") }
                     .badge(model.history.unseenMissed)
                     .tag(4)
-                NavigationStack(path: $messagePath) {
-                    InboxList(model: model, messaging: model.messaging) { messagePath = [$0] }
-                        .navigationTitle("Messages")
-                        .toolbar {
-                            ToolbarItem(placement: .primaryAction) {
-                                Button { composing = true } label: { Image(systemName: "square.and.pencil") }
-                                    .accessibilityLabel("New message")
-                                    .disabled(model.store.accounts.isEmpty)
-                            }
-                        }
-                        .navigationDestination(for: ConversationKey.self) { key in
-                            ThreadView(model: model, key: key)
-                                .id(key)
-                                .navigationBarTitleDisplayMode(.inline)
-                                .toolbar(.hidden, for: .tabBar)
-                        }
-                }
+                messagesTab
                 .tabItem { Label("Messages", systemImage: "message.fill") }
                 .badge(model.messaging.totalUnread)
                 .tag(2)
@@ -152,7 +185,7 @@ struct RootView: View {
             NavigationStack {
                 NewMessageForm(model: model, messaging: model.messaging) { key in
                     composing = false
-                    messagePath = [key]
+                    open(key)
                 }
                 .navigationTitle("New Message")
                 .navigationBarTitleDisplayMode(.inline)
@@ -165,8 +198,17 @@ struct RootView: View {
         .onChange(of: model.requestedThread) { _, key in
             guard let key else { return }
             tab = 2
-            messagePath = [key]
+            open(key)
             model.requestedThread = nil
+        }
+        .onChange(of: sizeClass) { _, size in
+            // Folding or unfolding (or resizing on iPad) keeps the open conversation open.
+            if size == .regular, let key = messagePath.last {
+                selectedThread = key
+                messagePath = []
+            } else if size != .regular, let key = selectedThread {
+                messagePath = [key]
+            }
         }
         .task { await model.refreshMessages() }
         #if DEBUG
@@ -174,7 +216,7 @@ struct RootView: View {
             switch Demo.screen {
             case "recents": tab = 4
             case "messages": tab = 2
-            case "thread": tab = 2; messagePath = [Demo.threadKey]
+            case "thread": tab = 2; open(Demo.threadKey)
             case "voicemail": tab = 3
             case "contacts": tab = 5
             default: tab = 0

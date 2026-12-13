@@ -223,7 +223,9 @@ struct InboxRow: View {
     let entry: InboxEntry
     let accountLabel: String
     let showLocal: Bool
-    var name: (String) -> String? = { _ in nil }
+    /// The people in the conversation, with contact names where known. A plain value (not a lookup
+    /// function) so the row redraws when contact names load.
+    let title: String
 
     var body: some View {
         let c = entry.conversation
@@ -231,7 +233,7 @@ struct InboxRow: View {
             Circle().fill(c.unread > 0 ? Color.accentColor : .clear).frame(width: 9, height: 9).padding(.top, 6)
             VStack(alignment: .leading, spacing: 3) {
                 HStack {
-                    Text(PhoneFormat.title(c, name: name)).font(.headline).lineLimit(1)
+                    Text(title).font(.headline).lineLimit(1)
                     Spacer()
                     Text(c.last_message.created_at, format: .relative(presentation: .named))
                         .font(.caption).foregroundStyle(.secondary)
@@ -245,7 +247,7 @@ struct InboxRow: View {
         }
         .padding(.vertical, 2)
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("\(PhoneFormat.title(c, name: name)), \(c.unread > 0 ? "unread, " : "")\(preview), \(accountLabel)")
+        .accessibilityLabel("\(title), \(c.unread > 0 ? "unread, " : "")\(preview), \(accountLabel)")
     }
 
     private var preview: String {
@@ -302,7 +304,7 @@ struct InboxList: View {
                         Button { open(entry.key) } label: {
                             InboxRow(entry: entry, accountLabel: label(entry.accountID),
                                      showLocal: (messaging.numbers[entry.accountID]?.count ?? 1) > 1,
-                                     name: model.deviceContacts.name(for:))
+                                     title: PhoneFormat.title(entry.conversation, name: model.deviceContacts.name(for:)))
                                 .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)

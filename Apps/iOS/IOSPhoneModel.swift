@@ -157,8 +157,9 @@ final class IOSPhoneModel: PhoneModel, CXProviderDelegate, PKPushRegistryDelegat
     override func placeCall(_ number: String, from account: SoftphoneAccount) {
         guard let digits = SIPEngine.dialableNumber(number) else { return }
         // Emergency calls go over the iPhone's own cellular dialer: it sends the phone's real location,
-        // which a PBX line cannot. iOS asks the user to confirm.
-        if Self.isEmergencyNumber(digits) {
+        // which a PBX line cannot. iOS asks the user to confirm. An iPad has no phone dialer, so there
+        // (as on the Mac) the call goes through the PBX.
+        if Self.isEmergencyNumber(digits), UIDevice.current.userInterfaceIdiom == .phone {
             if let url = URL(string: "tel://\(digits)") { UIApplication.shared.open(url) }
             return
         }
