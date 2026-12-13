@@ -24,8 +24,18 @@ enum PhoneFormat {
         return "(\(a)) \(b)-\(c)"
     }
 
-    static func title(_ conversation: APIClient.Conversation) -> String {
-        conversation.recipients.map(display).joined(separator: ", ")
+    /// The people in a conversation: their contact names where known, else their numbers.
+    static func title(_ conversation: APIClient.Conversation, name: (String) -> String? = { _ in nil }) -> String {
+        conversation.recipients.map { name($0) ?? display($0) }.joined(separator: ", ")
+    }
+
+    /// US numbers as E.164, and + numbers kept; nil when it isn't a phone number. The server checks again.
+    static func e164(_ input: String) -> String? {
+        let digits = input.filter { $0.isASCII && $0.isNumber }
+        if digits.count == 10 { return "+1" + digits }
+        if digits.count == 11, digits.hasPrefix("1") { return "+" + digits }
+        if input.trimmingCharacters(in: .whitespaces).hasPrefix("+"), (8...15).contains(digits.count) { return "+" + digits }
+        return nil
     }
 }
 
@@ -213,6 +223,7 @@ struct InboxRow: View {
     let entry: InboxEntry
     let accountLabel: String
     let showLocal: Bool
+    var name: (String) -> String? = { _ in nil }
 
     var body: some View {
         let c = entry.conversation
@@ -220,7 +231,7 @@ struct InboxRow: View {
             Circle().fill(c.unread > 0 ? Color.accentColor : .clear).frame(width: 9, height: 9).padding(.top, 6)
             VStack(alignment: .leading, spacing: 3) {
                 HStack {
-                    Text(PhoneFormat.title(c)).font(.headline).lineLimit(1)
+                    Text(PhoneFormat.title(c, name: name)).font(.headline).lineLimit(1)
                     Spacer()
                     Text(c.last_message.created_at, format: .relative(presentation: .named))
                         .font(.caption).foregroundStyle(.secondary)
@@ -234,7 +245,7 @@ struct InboxRow: View {
         }
         .padding(.vertical, 2)
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("\(PhoneFormat.title(c)), \(c.unread > 0 ? "unread, " : "")\(preview), \(accountLabel)")
+        .accessibilityLabel("\(PhoneFormat.title(c, name: name)), \(c.unread > 0 ? "unread, " : "")\(preview), \(accountLabel)")
     }
 
     private var preview: String {
@@ -290,7 +301,8 @@ struct InboxList: View {
                     ForEach(messaging.inbox) { entry in
                         Button { open(entry.key) } label: {
                             InboxRow(entry: entry, accountLabel: label(entry.accountID),
-                                     showLocal: (messaging.numbers[entry.accountID]?.count ?? 1) > 1)
+                                     showLocal: (messaging.numbers[entry.accountID]?.count ?? 1) > 1,
+                                     name: model.deviceContacts.name(for:))
                                 .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
@@ -362,8 +374,9 @@ struct ThreadView: View {
     }
 
     private var title: String {
-        model.messaging.inbox.first(where: { $0.key == thread.key }).map { PhoneFormat.title($0.conversation) }
-            ?? PhoneFormat.display(thread.key.remote)
+        model.messaging.inbox.first(where: { $0.key == thread.key })
+            .map { PhoneFormat.title($0.conversation, name: model.deviceContacts.name(for:)) }
+            ?? model.deviceContacts.name(for: thread.key.remote) ?? PhoneFormat.display(thread.key.remote)
     }
 
     private var header: some View {
@@ -561,18 +574,39 @@ struct NewMessageForm: View {
                 } else if let only = numbers.first {
                     LabeledContent("From number", value: PhoneFormat.display(only))
                 }
-                TextField("To", text: $to)
-                    #if os(iOS)
-                    .keyboardType(.phonePad)
-                    .textContentType(.telephoneNumber)
-                    #endif
-                    .onSubmit(next)
+                Section {
+                    TextField("To: name or number", text: $to)
+                        #if os(iOS)
+                        .keyboardType(.namePhonePad)
+                        .textInputAutocapitalization(.words)
+                        #endif
+                        .autocorrectionDisabled()
+                        .onSubmit(next)
+                    if let remote = normalizedTo, let name = model.deviceContacts.name(for: remote) {
+                        Label(name, systemImage: "person.crop.circle").font(.callout).foregroundStyle(.secondary)
+                    }
+                    if normalizedTo == nil {
+                        ForEach(model.deviceContacts.suggestions(for: to)) { entry in
+                            Button { to = entry.number } label: {
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(entry.name).foregroundStyle(.primary)
+                                    Text(entry.label.isEmpty ? entry.number : "\(entry.label) · \(entry.number)")
+                                        .font(.caption).foregroundStyle(.secondary)
+                                }
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                }
                 Button("Next", action: next).disabled(normalizedTo == nil || local.isEmpty)
             }
         }
         .task {
             if messaging.numbers.isEmpty { await messaging.loadNumbers() }
             choose()
+            await model.deviceContacts.loadIfStale()
         }
         .onChange(of: accountID) { _, _ in local = messaging.numbers[accountID]?.first ?? "" }
         .onChange(of: messaging.numbers) { _, _ in choose() }
@@ -585,13 +619,9 @@ struct NewMessageForm: View {
         local = messaging.numbers[accountID]?.first ?? ""
     }
 
-    /// US numbers as E.164; the server checks and normalizes again.
+    /// A typed or picked number as E.164; names don't count until a contact is picked.
     private var normalizedTo: String? {
-        let digits = to.filter(\.isNumber)
-        if digits.count == 10 { return "+1" + digits }
-        if digits.count == 11, digits.hasPrefix("1") { return "+" + digits }
-        if to.hasPrefix("+"), (8...15).contains(digits.count) { return "+" + digits }
-        return nil
+        to.contains(where: \.isLetter) ? nil : PhoneFormat.e164(to)
     }
 
     private func next() {

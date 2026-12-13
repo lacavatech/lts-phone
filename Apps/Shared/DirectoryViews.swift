@@ -74,7 +74,8 @@ struct DirectoryView: View {
                 Section("Phonebook") {
                     ForEach(phonebook) { contact in
                         DirectoryRow(name: contact.name, detail: books > 1 ? "\(contact.number) · \(contact.phonebook)" : contact.number,
-                                     lamp: nil, showsLamp: false, number: contact.number) { call($0, account) }
+                                     lamp: nil, showsLamp: false, number: contact.number, call: { call($0, account) },
+                                     message: messageAction(contact.number, account))
                     }
                 }
             }
@@ -91,7 +92,8 @@ struct DirectoryView: View {
             if contacts.canRead {
                 ForEach(contacts.entries.filter { matches($0.name, $0.number) }) { entry in
                     DirectoryRow(name: entry.name, detail: entry.label.isEmpty ? entry.number : "\(entry.label) · \(entry.number)",
-                                 lamp: nil, showsLamp: false, number: entry.number) { call($0, account) }
+                                 lamp: nil, showsLamp: false, number: entry.number, call: { call($0, account) },
+                                 message: messageAction(entry.number, account))
                 }
             } else if contacts.undecided {
                 Button { Task { await contacts.requestAccess() } } label: {
@@ -108,6 +110,12 @@ struct DirectoryView: View {
         }
     }
 
+    /// Texting needs a phone number (not an extension) and an account with a texting number.
+    private func messageAction(_ number: String, _ account: SoftphoneAccount) -> (() -> Void)? {
+        guard let key = model.textingConversation(to: number, preferring: account.id) else { return nil }
+        return { model.openConversation(key) }
+    }
+
     private func call(_ number: String, _ account: SoftphoneAccount) {
         guard let dialable = SIPEngine.dialableNumber(number) else { return }
         model.placeCall(dialable, from: account)
@@ -122,34 +130,48 @@ struct DirectoryRow: View {
     /// What a tap calls; nil for rows that can't be called (your own extension).
     let number: String?
     let call: (String) -> Void
+    /// Opens a text conversation with this row's number; nil when it can't be texted.
+    var message: (() -> Void)?
 
     var body: some View {
-        Button { if let number { call(number) } } label: {
-            HStack(spacing: 12) {
-                if showsLamp { LampView(presence: lamp) }
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(name).foregroundStyle(.primary).lineLimit(1)
-                    HStack(spacing: 6) {
-                        Text(detail)
-                        if let text = lamp?.text { Text("· \(text)") }
+        HStack(spacing: 12) {
+            Button { if let number { call(number) } } label: {
+                HStack(spacing: 12) {
+                    if showsLamp { LampView(presence: lamp) }
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(name).foregroundStyle(.primary).lineLimit(1)
+                        HStack(spacing: 6) {
+                            Text(detail)
+                            if let text = lamp?.text { Text("· \(text)") }
+                        }
+                        .font(.caption).foregroundStyle(.secondary).lineLimit(1)
                     }
-                    .font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                    Spacer()
                 }
-                Spacer()
-                if number != nil { Image(systemName: "phone.fill").foregroundStyle(.green).font(.caption) }
+                .contentShape(Rectangle())
             }
-            .contentShape(Rectangle())
+            .buttonStyle(.plain)
+            .disabled(number == nil || SIPEngine.dialableNumber(number ?? "") == nil)
+            .accessibilityHint(number == nil ? "" : "Calls \(name)")
+
+            if let message {
+                Button(action: message) { Image(systemName: "message.fill").foregroundStyle(Color.accentColor) }
+                    .buttonStyle(.borderless)
+                    .accessibilityLabel("Send a message to \(name)")
+            }
+            if number != nil {
+                Button { if let number { call(number) } } label: { Image(systemName: "phone.fill").foregroundStyle(.green) }
+                    .buttonStyle(.borderless)
+                    .accessibilityLabel("Call \(name)")
+            }
         }
-        .buttonStyle(.plain)
-        .disabled(number == nil || SIPEngine.dialableNumber(number ?? "") == nil)
         .contextMenu {
             if let number {
                 Button { call(number) } label: { Label("Call", systemImage: "phone") }
+                if let message { Button(action: message) { Label("Send Message", systemImage: "message") } }
                 Button { copy(number) } label: { Label("Copy Number", systemImage: "doc.on.doc") }
             }
         }
-        .accessibilityElement(children: .combine)
-        .accessibilityHint(number == nil ? "" : "Calls \(name)")
     }
 
     private func copy(_ number: String) {

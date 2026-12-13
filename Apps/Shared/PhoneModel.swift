@@ -59,6 +59,7 @@ class PhoneModel: NSObject, ObservableObject, SIPEngineDelegate {
         voicemail.objectWillChange.sink { [weak self] _ in self?.objectWillChange.send() }.store(in: &cancellables)
         history.objectWillChange.sink { [weak self] _ in self?.objectWillChange.send() }.store(in: &cancellables)
         callSettings.objectWillChange.sink { [weak self] _ in self?.objectWillChange.send() }.store(in: &cancellables)
+        deviceContacts.objectWillChange.sink { [weak self] _ in self?.objectWillChange.send() }.store(in: &cancellables)
         history.$unseenMissed.dropFirst().sink { [weak self] _ in
             DispatchQueue.main.async { self?.updateBadge() }
         }.store(in: &cancellables)
@@ -146,6 +147,7 @@ class PhoneModel: NSObject, ObservableObject, SIPEngineDelegate {
         await voicemail.refresh()
         await history.refresh()
         await callSettings.refresh()
+        await deviceContacts.loadIfStale()
         updateBadge()
         let status = await UNUserNotificationCenter.current().notificationSettings().authorizationStatus
         notificationsAllowed = status != .denied
@@ -229,6 +231,23 @@ class PhoneModel: NSObject, ObservableObject, SIPEngineDelegate {
 
     /// Brings the voicemail list on screen (the platforms show it their own way).
     func showVoicemail() {}
+
+    /// Shows a conversation, new or existing (the iPhone switches tabs; the Mac opens its Messages window).
+    func openConversation(_ key: ConversationKey) {
+        requestedThread = key
+    }
+
+    /// Where a text to this number would go: the given account if it can text, else the last-used or
+    /// first account that can. Reuses the number an existing conversation with them is on.
+    func textingConversation(to number: String, preferring accountID: String?) -> ConversationKey? {
+        guard let remote = PhoneFormat.e164(number) else { return nil }
+        let senders = store.accounts.filter { !(messaging.numbers[$0.id] ?? []).isEmpty }
+        guard let account = senders.first(where: { $0.id == accountID })
+                ?? senders.first(where: { $0.id == store.lastUsedAccountID }) ?? senders.first,
+              let numbers = messaging.numbers[account.id] else { return nil }
+        let existing = messaging.inbox.first { $0.key.accountID == account.id && $0.key.remote == remote && numbers.contains($0.key.local) }
+        return ConversationKey(accountID: account.id, local: existing?.key.local ?? numbers[0], remote: remote)
+    }
 
 
     // MARK: Calls (overridden on iOS to go through CallKit)

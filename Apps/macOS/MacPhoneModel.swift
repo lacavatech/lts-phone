@@ -184,6 +184,10 @@ final class MacPhoneModel: PhoneModel, UNUserNotificationCenterDelegate {
 
     // MARK: Messages window
 
+    override func openConversation(_ key: ConversationKey) {
+        showMessages(key)
+    }
+
     /// Opens the Messages window, optionally at one conversation.
     func showMessages(_ key: ConversationKey? = nil) {
         if let key { requestedThread = key }
