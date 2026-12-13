@@ -14,6 +14,7 @@ if [[ $mode != --local ]]; then
   git commit -qam "Build $build" && git push -q
   scripts/publish-source.sh   # AGPL: the source of every build is public before the build is
 fi
+scripts/make-ringtones.sh >/dev/null
 xcodegen generate -q
 
 destination=$([[ $mode == --local ]] && echo export || echo upload)

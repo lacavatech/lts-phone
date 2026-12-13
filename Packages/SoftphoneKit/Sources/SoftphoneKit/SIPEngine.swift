@@ -181,14 +181,13 @@ public final class SIPEngine: ObservableObject {
         core.stopRinging()
     }
 
-    /// The ring sounds that ship with the Linphone SDK, by file name.
+    /// The WAV ring sounds that ship with the Linphone SDK, by file name. Its .mkv melodies are Opus,
+    /// which this SDK build can't decode (they ring as static): the Mac app ships WAV copies instead.
     public static var bundledRingtones: [String: String] {
         var found: [String: String] = [:]
         for bundle in Bundle.allFrameworks where bundle.bundlePath.hasSuffix("linphone.framework") {
-            for ext in ["mkv", "wav"] {
-                for path in bundle.paths(forResourcesOfType: ext, inDirectory: nil) {
-                    found[(path as NSString).lastPathComponent] = path
-                }
+            for path in bundle.paths(forResourcesOfType: "wav", inDirectory: nil) {
+                found[(path as NSString).lastPathComponent] = path
             }
         }
         return found

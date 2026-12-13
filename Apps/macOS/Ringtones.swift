@@ -19,17 +19,27 @@ final class Ringtones: ObservableObject {
     /// Longest part of a chosen file that is kept: it repeats while the call rings.
     static let maxSeconds: Double = 30
 
-    /// SDK sound file => name shown, in menu order.
+    /// Sound file => name shown, in menu order. The melodies are WAV copies of the SDK's Opus files,
+    /// made by scripts/make-ringtones.sh and bundled in the app's Ringtones folder.
     private static let named: [(file: String, title: String)] = [
         ("oldphone-mono.wav", "Classic Phone"),
-        ("dont_wait_too_long.mkv", "Don't Wait Too Long"),
-        ("four_hands_together.mkv", "Four Hands Together"),
-        ("house_keeping.mkv", "House Keeping"),
-        ("its_a_game.mkv", "It's a Game"),
-        ("leaving_dreams.mkv", "Leaving Dreams"),
-        ("soft_as_snow.mkv", "Soft as Snow"),
+        ("dont_wait_too_long.wav", "Don't Wait Too Long"),
+        ("four_hands_together.wav", "Four Hands Together"),
+        ("house_keeping.wav", "House Keeping"),
+        ("its_a_game.wav", "It's a Game"),
+        ("leaving_dreams.wav", "Leaving Dreams"),
+        ("soft_as_snow.wav", "Soft as Snow"),
         ("toy-mono.wav", "Toy"),
     ]
+
+    /// The app's own WAV melodies plus the SDK's WAV sounds, by file name.
+    private static var available: [String: String] {
+        var found = SIPEngine.bundledRingtones
+        for path in Bundle.main.paths(forResourcesOfType: "wav", inDirectory: "Ringtones") {
+            found[(path as NSString).lastPathComponent] = path
+        }
+        return found
+    }
 
     @Published private(set) var choices: [Choice] = []
     @Published var selectedID: String {
@@ -52,6 +62,8 @@ final class Ringtones: ObservableObject {
         self.defaults = defaults
         selectedID = defaults.string(forKey: Self.selectionKey) ?? Self.defaultID
         rebuildChoices()
+        // Earlier builds saved the .mkv names; they're .wav now.
+        if selectedID.hasSuffix(".mkv") { selectedID = (selectedID as NSString).deletingPathExtension + ".wav" }
         if !choices.contains(where: { $0.id == selectedID }) { selectedID = Self.defaultID }
         apply()
     }
@@ -62,8 +74,10 @@ final class Ringtones: ObservableObject {
     }
 
     private func rebuildChoices() {
-        let bundled = SIPEngine.bundledRingtones
-        var list = [Choice(id: Self.defaultID, title: "Notes of the Optimistic (default)", path: nil)]
+        let bundled = Self.available
+        // The default is the SDK's own melody, as WAV: the SDK's Opus original rings as static.
+        var list = [Choice(id: Self.defaultID, title: "Notes of the Optimistic (default)",
+                           path: bundled["notes_of_the_optimistic.wav"] ?? bundled["oldphone-mono.wav"])]
         list += Self.named.compactMap { item in bundled[item.file].map { Choice(id: item.file, title: item.title, path: $0) } }
         if FileManager.default.fileExists(atPath: Self.customURL.path) {
             let name = defaults.string(forKey: Self.customNameKey) ?? "Custom sound"
@@ -85,7 +99,7 @@ final class Ringtones: ObservableObject {
             stopPreview()
             return
         }
-        guard let path = selectedPath ?? SIPEngine.bundledRingtones["notes_of_the_optimistic.mkv"] else { return }
+        guard let path = selectedPath else { return }
         engine.previewRingtone(path)
         previewing = true
         previewEnd?.cancel()
@@ -121,30 +135,48 @@ final class Ringtones: ObservableObject {
         }
     }
 
-    /// Any audio file Core Audio reads, as 16-bit PCM WAV at its own rate and channels, first 30 s.
+    /// Any audio file Core Audio reads, as mono 44.1 kHz 16-bit WAV (the format the SDK's working sounds
+    /// use), first 30 s.
     nonisolated static func convert(_ source: URL, to destination: URL) throws {
         let input = try AVAudioFile(forReading: source)
-        let format = input.processingFormat
-        guard format.channelCount <= 2, input.length > 0 else { throw CocoaError(.fileReadCorruptFile) }
+        guard input.length > 0,
+              let target = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: 44_100, channels: 1, interleaved: false),
+              let converter = AVAudioConverter(from: input.processingFormat, to: target)
+        else { throw CocoaError(.fileReadCorruptFile) }
         try FileManager.default.createDirectory(at: destination.deletingLastPathComponent(), withIntermediateDirectories: true)
         let temporary = destination.deletingLastPathComponent().appendingPathComponent(UUID().uuidString + ".wav")
         defer { try? FileManager.default.removeItem(at: temporary) }
         do {
             let output = try AVAudioFile(forWriting: temporary, settings: [
                 AVFormatIDKey: kAudioFormatLinearPCM,
-                AVSampleRateKey: format.sampleRate,
-                AVNumberOfChannelsKey: format.channelCount,
+                AVSampleRateKey: 44_100,
+                AVNumberOfChannelsKey: 1,
                 AVLinearPCMBitDepthKey: 16,
                 AVLinearPCMIsFloatKey: false,
                 AVLinearPCMIsBigEndianKey: false,
-                AVLinearPCMIsNonInterleaved: false,
-            ], commonFormat: format.commonFormat, interleaved: format.isInterleaved)
-            let end = min(input.length, AVAudioFramePosition(format.sampleRate * maxSeconds))
-            guard let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 8192) else { throw CocoaError(.fileWriteUnknown) }
-            while input.framePosition < end {
-                try input.read(into: buffer, frameCount: AVAudioFrameCount(min(8192, end - input.framePosition)))
-                if buffer.frameLength == 0 { break }
-                try output.write(from: buffer)
+            ], commonFormat: .pcmFormatFloat32, interleaved: false)
+            let end = min(input.length, AVAudioFramePosition(input.processingFormat.sampleRate * maxSeconds))
+            guard let chunk = AVAudioPCMBuffer(pcmFormat: input.processingFormat, frameCapacity: 8192),
+                  let converted = AVAudioPCMBuffer(pcmFormat: target, frameCapacity: 8192 * 8)
+            else { throw CocoaError(.fileWriteUnknown) }
+            var readError: Error?
+            while true {
+                converted.frameLength = 0
+                let status = converter.convert(to: converted, error: nil) { _, state in
+                    let left = end - input.framePosition
+                    guard left > 0 else { state.pointee = .endOfStream; return nil }
+                    do {
+                        try input.read(into: chunk, frameCount: AVAudioFrameCount(min(8192, left)))
+                    } catch {
+                        readError = error; state.pointee = .endOfStream; return nil
+                    }
+                    if chunk.frameLength == 0 { state.pointee = .endOfStream; return nil }
+                    state.pointee = .haveData
+                    return chunk
+                }
+                if let readError { throw readError }
+                if converted.frameLength > 0 { try output.write(from: converted) }
+                if status == .endOfStream || status == .error { break }
             }
         } // output closes here
         if FileManager.default.fileExists(atPath: destination.path) {
