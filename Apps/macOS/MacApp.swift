@@ -151,7 +151,7 @@ struct MenuContent: View {
                         .frame(height: 400)
                     }
                 case .settings:
-                    MacSettingsView(model: model, ringtones: model.ringtones).frame(height: 260)
+                    MacSettingsView(model: model, ringtones: model.ringtones).frame(height: 300)
                 case .add:
                     AddAccountForm(model: model, onDone: { page = .accounts }, code: code).padding()
                 }

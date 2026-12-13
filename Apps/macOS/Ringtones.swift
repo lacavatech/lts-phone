@@ -48,6 +48,10 @@ final class Ringtones: ObservableObject {
             apply()
         }
     }
+    /// Ring volume, 0.1...1 (1 = the sound as recorded). The Mac's own volume still applies on top.
+    @Published var volume: Double {
+        didSet { defaults.set(volume, forKey: Self.volumeKey) }
+    }
     @Published private(set) var previewing = false
     @Published var error: String?
 
@@ -56,11 +60,13 @@ final class Ringtones: ObservableObject {
     private var previewEnd: Task<Void, Never>?
     private static let selectionKey = "ringtone.selection"
     private static let customNameKey = "ringtone.customName"
+    private static let volumeKey = "ringtone.volume"
 
     init(engine: SIPEngine, defaults: UserDefaults = .standard) {
         self.engine = engine
         self.defaults = defaults
         selectedID = defaults.string(forKey: Self.selectionKey) ?? Self.defaultID
+        volume = min(1, max(0.1, defaults.object(forKey: Self.volumeKey) as? Double ?? 1))
         rebuildChoices()
         // Earlier builds saved the .mkv names; they're .wav now.
         if selectedID.hasSuffix(".mkv") { selectedID = (selectedID as NSString).deletingPathExtension + ".wav" }
@@ -90,8 +96,43 @@ final class Ringtones: ObservableObject {
         choices.first(where: { $0.id == selectedID })?.path
     }
 
+    /// Linphone has no ring volume, so below full volume it rings with a quieter copy of the sound.
+    private var ringPath: String?
+
     private func apply() {
-        engine.ringtonePath = selectedPath
+        ringPath = Self.adjusted(selectedPath, volume: volume)
+        engine.ringtonePath = ringPath
+    }
+
+    /// Call when the volume slider is let go: rebuilds the quieter copy and plays a sample.
+    func volumeChanged() {
+        apply()
+        stopPreview()
+        togglePreview()
+    }
+
+    private static var adjustedFolder: URL {
+        customURL.deletingLastPathComponent().appendingPathComponent("Volume", isDirectory: true)
+    }
+
+    /// A copy of `path` at `volume`, under a new name each time so Linphone never plays a half-written
+    /// file. Older copies are removed. Full volume, or a failure, uses the original.
+    private static func adjusted(_ path: String?, volume: Double) -> String? {
+        let folder = adjustedFolder
+        let old = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? []
+        guard let path, volume < 0.99 else {
+            old.forEach { try? FileManager.default.removeItem(at: $0) }
+            return path
+        }
+        let destination = folder.appendingPathComponent("ring-\(UUID().uuidString).wav")
+        do {
+            // Loudness is heard roughly on a log scale: a squared slider feels even.
+            try convert(URL(fileURLWithPath: path), to: destination, gain: Float(volume * volume))
+        } catch {
+            return path
+        }
+        old.forEach { try? FileManager.default.removeItem(at: $0) }
+        return destination.path
     }
 
     func togglePreview() {
@@ -99,7 +140,7 @@ final class Ringtones: ObservableObject {
             stopPreview()
             return
         }
-        guard let path = selectedPath else { return }
+        guard let path = ringPath ?? selectedPath else { return }
         engine.previewRingtone(path)
         previewing = true
         previewEnd?.cancel()
@@ -137,7 +178,7 @@ final class Ringtones: ObservableObject {
 
     /// Any audio file Core Audio reads, as mono 44.1 kHz 16-bit WAV (the format the SDK's working sounds
     /// use), first 30 s.
-    nonisolated static func convert(_ source: URL, to destination: URL) throws {
+    nonisolated static func convert(_ source: URL, to destination: URL, gain: Float = 1) throws {
         let input = try AVAudioFile(forReading: source)
         guard input.length > 0,
               let target = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: 44_100, channels: 1, interleaved: false),
@@ -175,7 +216,12 @@ final class Ringtones: ObservableObject {
                     return chunk
                 }
                 if let readError { throw readError }
-                if converted.frameLength > 0 { try output.write(from: converted) }
+                if converted.frameLength > 0 {
+                    if gain != 1, let samples = converted.floatChannelData?[0] {
+                        for i in 0..<Int(converted.frameLength) { samples[i] *= gain }
+                    }
+                    try output.write(from: converted)
+                }
                 if status == .endOfStream || status == .error { break }
             }
         } // output closes here
@@ -197,6 +243,16 @@ struct MacSettingsView: View {
             Section("Ringtone") {
                 Picker("Incoming calls", selection: $ringtones.selectedID) {
                     ForEach(ringtones.choices) { Text($0.title).tag($0.id) }
+                }
+                LabeledContent("Volume") {
+                    HStack(spacing: 6) {
+                        Image(systemName: "speaker.fill").foregroundStyle(.secondary)
+                        Slider(value: $ringtones.volume, in: 0.1...1) { editing in
+                            if !editing { ringtones.volumeChanged() }
+                        }
+                        .disabled(!model.calls.isEmpty)
+                        Image(systemName: "speaker.wave.3.fill").foregroundStyle(.secondary)
+                    }
                 }
                 HStack {
                     Button(ringtones.previewing ? "Stop" : "Play") { ringtones.togglePreview() }
