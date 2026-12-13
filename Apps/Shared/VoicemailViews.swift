@@ -167,10 +167,10 @@ struct VoicemailRow: View {
             HStack(alignment: .firstTextBaseline) {
                 Circle().fill(entry.message.heard ? .clear : Color.accentColor).frame(width: 8, height: 8)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(entry.message.caller).font(.body.weight(entry.message.heard ? .regular : .semibold)).lineLimit(1)
+                    Text(PhoneFormat.display(entry.message.caller)).font(.body.weight(entry.message.heard ? .regular : .semibold)).lineLimit(1)
                     HStack(spacing: 6) {
                         if entry.message.caller_name.trimmingCharacters(in: .whitespaces) != "" && !entry.message.caller_number.isEmpty {
-                            Text(entry.message.caller_number)
+                            Text(PhoneFormat.display(entry.message.caller_number))
                         }
                         if showAccount { Text(entry.accountLabel) }
                     }

@@ -35,8 +35,15 @@ class PhoneModel: NSObject, ObservableObject, SIPEngineDelegate {
     private var lastCheck = Date.distantPast
 
     init(platform: Platform, deviceName: String?, engineConfiguration: SIPEngineConfiguration) {
+        #if DEBUG
+        store = Demo.isOn ? AccountStore(defaults: Demo.defaults) : AccountStore()
+        let secrets: SecretStore = Demo.isOn ? MemorySecretStore()
+            : KeychainSecretStore(service: Bundle.main.bundleIdentifier ?? "com.lacavatech.softphone")
+        if Demo.isOn { Demo.install(store: store, secrets: secrets) }
+        #else
         store = AccountStore()
         let secrets = KeychainSecretStore(service: Bundle.main.bundleIdentifier ?? "com.lacavatech.softphone")
+        #endif
         accounts = AccountService(store: store, secrets: secrets, platform: platform, deviceName: deviceName)
         engine = SIPEngine(configuration: engineConfiguration)
         messaging = MessagingService(accounts: accounts)
@@ -69,6 +76,9 @@ class PhoneModel: NSObject, ObservableObject, SIPEngineDelegate {
     }
 
     func startEngine() {
+        #if DEBUG
+        if Demo.isOn { return } // no SIP in screenshots
+        #endif
         do {
             try engine.start()
         } catch {
@@ -118,7 +128,10 @@ class PhoneModel: NSObject, ObservableObject, SIPEngineDelegate {
     }
 
     func status(of account: SoftphoneAccount) -> RegistrationStatus {
-        engine.registrations[account.id] ?? .off
+        #if DEBUG
+        if Demo.isOn { return .registered }
+        #endif
+        return engine.registrations[account.id] ?? .off
     }
 
     // MARK: Messages
@@ -175,6 +188,9 @@ class PhoneModel: NSObject, ObservableObject, SIPEngineDelegate {
 
     /// Asks once for permission to show message notifications, then registers with APNs.
     func requestMessageNotifications() {
+        #if DEBUG
+        if Demo.isOn { return } // no permission prompt in screenshots
+        #endif
         UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge]) { _, _ in }
         #if os(iOS)
         UIApplication.shared.registerForRemoteNotifications()

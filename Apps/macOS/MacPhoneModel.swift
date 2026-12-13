@@ -26,7 +26,11 @@ final class MacPhoneModel: PhoneModel, UNUserNotificationCenterDelegate {
         startEngine()
         observeSleep()
         setUpNotifications()
+        #if DEBUG
+        if !Demo.isOn { enableLaunchAtLoginOnFirstRun() } // a demo run must not add itself as a login item
+        #else
         enableLaunchAtLoginOnFirstRun()
+        #endif
         checkTimer = Timer.scheduledTimer(withTimeInterval: 600, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { _ = Task { await self?.checkAccounts() } }
         }
@@ -145,7 +149,11 @@ final class MacPhoneModel: PhoneModel, UNUserNotificationCenterDelegate {
         let decline = UNNotificationAction(identifier: Notify.decline, title: "Decline", options: [.destructive])
         center.setNotificationCategories([UNNotificationCategory(identifier: Notify.incomingCategory, actions: [answer, decline],
                                                                  intentIdentifiers: [])])
+        #if DEBUG
+        if !Demo.isOn { center.requestAuthorization(options: [.alert, .sound]) { _, _ in } }
+        #else
         center.requestAuthorization(options: [.alert, .sound]) { _, _ in }
+        #endif
         if !store.accounts.isEmpty { requestMessageNotifications() }
         Task { await refreshMessages() }
     }
@@ -190,6 +198,10 @@ final class MacPhoneModel: PhoneModel, UNUserNotificationCenterDelegate {
     override func openConversation(_ key: ConversationKey) {
         showMessages(key)
     }
+
+    #if DEBUG
+    var messagesWindowForDemo: NSWindow? { messagesWindow }
+    #endif
 
     /// Opens the Messages window, optionally at one conversation.
     func showMessages(_ key: ConversationKey? = nil) {

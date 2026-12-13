@@ -11,7 +11,12 @@ final class MacAppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        MainActor.assumeIsolated { _ = Self.shared }
+        MainActor.assumeIsolated {
+            _ = Self.shared
+            #if DEBUG
+            if let folder = DemoCapture.folder { Task { await DemoCapture.run(model: Self.shared, to: folder) } }
+            #endif
+        }
     }
 
     /// Link form of an enrollment code: ltsphone://enroll?url=…&token=…
@@ -78,7 +83,12 @@ struct MenuBarIcon: View {
 
 struct MenuContent: View {
     @ObservedObject var model: MacPhoneModel
-    @State private var page: Page = .dialer
+    @State private var page: Page
+
+    init(model: MacPhoneModel, page: Page = .dialer) {
+        self.model = model
+        _page = State(initialValue: page)
+    }
     @State private var code = ""
     @State private var settingsAccount: SoftphoneAccount?
 

@@ -169,6 +169,18 @@ struct RootView: View {
             model.requestedThread = nil
         }
         .task { await model.refreshMessages() }
+        #if DEBUG
+        .onAppear {
+            switch Demo.screen {
+            case "recents": tab = 4
+            case "messages": tab = 2
+            case "thread": tab = 2; messagePath = [Demo.threadKey]
+            case "voicemail": tab = 3
+            case "contacts": tab = 5
+            default: tab = 0
+            }
+        }
+        #endif
         .onReceive(NotificationCenter.default.publisher(for: .enrollmentLink)) { _ in openPendingLink() }
         .onAppear(perform: openPendingLink)
     }

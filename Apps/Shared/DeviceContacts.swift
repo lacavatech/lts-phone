@@ -72,6 +72,15 @@ final class DeviceContacts: ObservableObject {
     }
 
     func load() async {
+        #if DEBUG
+        if Demo.isOn { // made-up contacts; the real address book is never read in demo mode
+            status = .authorized
+            entries = Demo.deviceContacts.map { Entry(id: $0.number, name: $0.name, label: "mobile", number: $0.number) }
+            names = Dictionary(entries.compactMap { e in Self.key(e.number).map { ($0, e.name) } }, uniquingKeysWith: { a, _ in a })
+            loadedAt = Date()
+            return
+        }
+        #endif
         status = CNContactStore.authorizationStatus(for: .contacts)
         guard canRead, !loading else { return }
         loading = true

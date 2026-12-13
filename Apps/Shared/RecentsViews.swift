@@ -81,10 +81,10 @@ struct RecentRow: View {
             Image(systemName: icon).foregroundStyle(call.isMissed ? .red : .secondary).frame(width: 20)
                 .accessibilityLabel(description)
             VStack(alignment: .leading, spacing: 2) {
-                Text(call.name ?? (call.number.isEmpty ? "Unknown" : call.number))
+                Text(call.name ?? (call.number.isEmpty ? "Unknown" : PhoneFormat.display(call.number)))
                     .foregroundStyle(call.isMissed ? .red : .primary).lineLimit(1)
                 HStack(spacing: 6) {
-                    if call.name != nil && !call.number.isEmpty { Text(call.number) }
+                    if call.name != nil && !call.number.isEmpty { Text(PhoneFormat.display(call.number)) }
                     if let via = call.via { Text(via.name) }
                     if showAccount { Text(entry.accountLabel) }
                     if call.result == "answered_elsewhere" { Text("Answered by someone else") }
