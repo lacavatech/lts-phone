@@ -86,6 +86,8 @@ struct RootView: View {
     @State private var messageColumns: NavigationSplitViewVisibility = .all
     @Environment(\.horizontalSizeClass) private var sizeClass
     @State private var composing = false
+    /// iPad Messages: Accounts shown beside the inbox instead of a conversation.
+    @State private var showingAccounts = false
 
     /// Shows a conversation: beside the inbox on iPad, pushed on iPhone.
     private func open(_ key: ConversationKey) {
@@ -98,14 +100,34 @@ struct RootView: View {
             .disabled(model.store.accounts.isEmpty)
     }
 
+    /// The Accounts icon, top left on every tab: pushes Accounts onto that tab.
+    private var accountsLink: some View {
+        NavigationLink {
+            AccountsScreen(model: model) { addingAccount = true }
+        } label: { Image(systemName: "person.2.circle") }
+        .accessibilityLabel("Accounts")
+    }
+
+    private func withAccounts(_ content: some View) -> some View {
+        content.toolbar { ToolbarItem(placement: .topBarLeading) { accountsLink } }
+    }
+
     @ViewBuilder private var messagesTab: some View {
         if sizeClass == .regular {
             NavigationSplitView(columnVisibility: $messageColumns) {
                 InboxList(model: model, messaging: model.messaging) { selectedThread = $0 }
                     .navigationTitle("Messages")
-                    .toolbar { ToolbarItem(placement: .primaryAction) { newMessageButton } }
+                    .toolbar {
+                        ToolbarItem(placement: .topBarLeading) {
+                            Button { selectedThread = nil; showingAccounts = true } label: { Image(systemName: "person.2.circle") }
+                                .accessibilityLabel("Accounts")
+                        }
+                        ToolbarItem(placement: .primaryAction) { newMessageButton }
+                    }
             } detail: {
-                if let key = selectedThread {
+                if showingAccounts {
+                    NavigationStack { AccountsScreen(model: model) { addingAccount = true } }
+                } else if let key = selectedThread {
                     NavigationStack {
                         ThreadView(model: model, key: key)
                             .id(key)
@@ -117,11 +139,15 @@ struct RootView: View {
                 }
             }
             .navigationSplitViewStyle(.balanced) // keep the inbox beside the conversation, in portrait too
+            .onChange(of: selectedThread) { _, key in if key != nil { showingAccounts = false } }
         } else {
             NavigationStack(path: $messagePath) {
                 InboxList(model: model, messaging: model.messaging) { messagePath = [$0] }
                     .navigationTitle("Messages")
-                    .toolbar { ToolbarItem(placement: .primaryAction) { newMessageButton } }
+                    .toolbar {
+                        ToolbarItem(placement: .topBarLeading) { accountsLink }
+                        ToolbarItem(placement: .primaryAction) { newMessageButton }
+                    }
                     .navigationDestination(for: ConversationKey.self) { key in
                         ThreadView(model: model, key: key)
                             .id(key)
@@ -136,18 +162,10 @@ struct RootView: View {
         ZStack {
             TabView(selection: $tab) {
                 NavigationStack {
-                    DialerView(model: model).navigationTitle("Keypad")
-                        .toolbar {
-                            ToolbarItem(placement: .topBarLeading) {
-                                NavigationLink {
-                                    AccountsScreen(model: model) { addingAccount = true }
-                                } label: { Image(systemName: "person.2.circle") }
-                                .accessibilityLabel("Accounts")
-                            }
-                        }
+                    withAccounts(DialerView(model: model).navigationTitle("Keypad"))
                 }
                 .tabItem { Label("Keypad", systemImage: "circle.grid.3x3.fill") }.tag(0)
-                NavigationStack { RecentsList(model: model, history: model.history).navigationTitle("Recents") }
+                NavigationStack { withAccounts(RecentsList(model: model, history: model.history).navigationTitle("Recents")) }
                     .tabItem { Label("Recents", systemImage: "clock.fill") }
                     .badge(model.history.unseenMissed)
                     .tag(4)
@@ -156,14 +174,14 @@ struct RootView: View {
                 .badge(model.messaging.totalUnread)
                 .tag(2)
                 NavigationStack {
-                    VoicemailList(model: model, voicemail: model.voicemail).navigationTitle("Voicemail")
+                    withAccounts(VoicemailList(model: model, voicemail: model.voicemail).navigationTitle("Voicemail"))
                 }
                 .tabItem { Label("Voicemail", systemImage: "recordingtape") }
                 .badge(model.voicemail.totalUnheard)
                 .tag(3)
                 NavigationStack {
-                    DirectoryView(model: model, directory: model.directory, contacts: model.deviceContacts)
-                        .navigationTitle("Contacts")
+                    withAccounts(DirectoryView(model: model, directory: model.directory, contacts: model.deviceContacts)
+                        .navigationTitle("Contacts"))
                 }
                 .tabItem { Label("Contacts", systemImage: "person.crop.circle.fill") }.tag(5)
             }
