@@ -1,0 +1,7 @@
+# Firebase app config: kept out of the public source
+app/google-services.json
+.gradle/
+build/
+local.properties
+.idea/
+*.iml
